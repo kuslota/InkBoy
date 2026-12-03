@@ -20,7 +20,8 @@ void display_config_set(const display_config_t *config)
 
 const char *display_config_mode_name(void)
 {
-    return current.mode == DISPLAY_DITHERED ? "FAST DITHERED" : "FAST GRAYSCALE";
+    return current.mode == DISPLAY_STANDARD ? "STANDARD WAVESHARE" :
+        current.mode == DISPLAY_DITHERED ? "FAST DITHERED" : "FAST GRAYSCALE";
 }
 
 const char *display_config_border_name(game_border_t border)

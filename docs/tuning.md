@@ -1,6 +1,6 @@
 # Tuning and presets
 
-InkBoy has two display modes, and each has its own settings. This page lists every setting, what you will see when you change it, and the range the firmware accepts. It then covers presets and the transition test. For background on what a dose or a HOLD is, read [how-it-works.md](how-it-works.md) first.
+InkBoy has three display modes: Fast dithered, Fast grayscale and Standard Waveshare. Each fast mode has its own settings. This page lists every setting, what you will see when you change it, and the range the firmware accepts. It then covers presets and the transition test. For background on what a dose or a HOLD is, read [how-it-works.md](how-it-works.md) first.
 
 Successful setting changes apply immediately and persist in the board’s flash. They do not overwrite an SD preset file until you choose Save or Save as new. Grayscale adjustments apply without a full refresh. Changing modes or dithered pulse settings establishes a clean reference.
 
@@ -11,7 +11,7 @@ See [menu controls](ui-controls.md) for navigation and button mapping.
 
 | Group | Contents |
 | --- | --- |
-| Display | Mode, Border, Preset, Tuning; grayscale also has Transition test |
+| Display | Mode, Border, Preset, Tuning; grayscale also has Transition test. Standard Waveshare shows only Mode and Border |
 | Controller | Connection (Bluetooth / USB), Map buttons, for either transport |
 | Sound | Game sound On / Off, Volume 1–10 (Left lowers, Right or A raises) |
 | FPS | Show FPS On / Off during gameplay |
@@ -28,7 +28,13 @@ Display → Tuning contains Black/White pulses in dithered mode, and the graysca
 controls below in grayscale mode. Switching modes establishes a clean display
 reference. For USB switching and flashing, see [USB access](flashing.md#usb-controller-mode).
 
-The active settings of both modes are stored in the board's flash, so they work without an SD card. A `*` after the preset name in the PRESET row means you changed something after loading or saving that preset.
+The active settings of both fast modes are stored in the board's flash, so they work without an SD card. A `*` after the preset name in the PRESET row means you changed something after loading or saving that preset.
+
+## Standard Waveshare
+
+Select **Settings → Display → Mode → STANDARD WAVESHARE**. It applies to menus and gameplay and is saved across restarts. The panel runs its stock partial refresh with the unmodified factory waveform and powers down after each update. Images that did not change cause no refresh, and the next changed image after 30 partial updates gets a full cleaning refresh.
+
+Standard is monochrome, using the same image dithering as Fast dithered. Updates take about 0.3 s each and the cleaning refresh flashes the screen. Emulation and audio keep running at full speed while the screen catches up. Standard has no tuning or presets; switching back to a fast mode restores that mode's saved settings.
 
 ## Dithered settings
 

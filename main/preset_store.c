@@ -15,11 +15,11 @@
 #define MAX_USER_NUMBER 999u
 
 static const char *TAG = "presets";
-static const char *const DIRECTORIES[DISPLAY_MODE_COUNT] = {"dithered", "grayscale"};
+static const char *const DIRECTORIES[DISPLAY_PRESET_MODE_COUNT] = {"dithered", "grayscale"};
 
 static bool mode_directory(display_mode_t mode, char path[PATH_BYTES])
 {
-    if (mode >= DISPLAY_MODE_COUNT) return false;
+    if (mode >= DISPLAY_PRESET_MODE_COUNT) return false;
     int n = snprintf(path, PATH_BYTES, "%s/inkboy/presets/%s", game_storage_root(), DIRECTORIES[mode]);
     return n > 0 && n < PATH_BYTES;
 }

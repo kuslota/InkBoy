@@ -34,6 +34,8 @@ static int script(const char *title, const char *subtitle, const char *const *it
     }
     if (!strcmp(title,"CONTROLLER")) assert(count == 2 && !strncmp(items[0],"CONNECTION:",11) && !strcmp(items[1],"MAP BUTTONS"));
     if (!strcmp(title,"CONNECTION")) assert(count == 2 && !strcmp(items[0],"BLUETOOTH") && !strcmp(items[1],"USB"));
+    if (!strcmp(title,"DISPLAY MODE")) assert(count==3 && !strcmp(items[2],"STANDARD WAVESHARE"));
+    if (!strcmp(title,"DISPLAY") && display_config_get().mode==DISPLAY_STANDARD) assert(count==2);
     if (direction) *direction = e.direction;
     return e.choice;
 }
@@ -76,6 +78,18 @@ static void transports(void) {
     assert(fake_input_remaps==2 && fake_usb_starts==1 && fake_usb_stops==1 && fake_ble_starts==2);
     assert(controller_transport()==CONTROLLER_BLUETOOTH && host_nvs_u8("gamepad","controller")==0 && !fake_menu_notices);
 }
+static void standard(void) {
+    start();
+    push("SETTINGS",0); push("DISPLAY",0); push("DISPLAY MODE",2);
+    push("DISPLAY",-1); push("SETTINGS",-1); finish();
+    assert(display_config_get().mode==DISPLAY_STANDARD);
+    assert(!strcmp(display_config_mode_name(),"STANDARD WAVESHARE"));
+    assert(host_nvs_u8("gamepad","display_mode")==2);
+    assert(!display_preset_active(DISPLAY_STANDARD) && !display_preset_default(DISPLAY_STANDARD));
+    display_config_set(&(display_config_t){.mode=DISPLAY_GRAYSCALE});
+    assert(display_preset_load_active()==ESP_OK); settings_ui_load_display();
+    assert(display_config_get().mode==DISPLAY_STANDARD && !tuning && !transitions);
+}
 static void failures(void) {
     start(); host_nvs_set_error=ESP_FAIL;
     push("SETTINGS",0); push("DISPLAY",0); push("DISPLAY MODE",1); push("DISPLAY",-1);
@@ -117,6 +131,7 @@ static void transport_failures(void) {
 }
 int main(int argc,char **argv) {
     assert(argc==2);
+    if(!strcmp(argv[1],"standard")) { standard(); return 0; }
     if(!strcmp(argv[1],"transport-failures")) transport_failures();
     else if(!strcmp(argv[1],"startup")) startup_validation(); else if(!strcmp(argv[1],"commit")) commit_failure();
     else if(!strcmp(argv[1],"groups")) groups(); else if(!strcmp(argv[1],"transports")) transports();
@@ -126,5 +141,5 @@ int main(int argc,char **argv) {
 '''
 run(CODE, modules=['settings_ui.c','preset_ui.c','controller.c','display_config.c',*PRESET_STORE_MODULES],
     fakes=['fake_menu.c','fake_input.c','fake_screen.c','fake_game_audio.c','fake_game_storage.c','fake_ble_gamepad.c','fake_usb_gamepad.c'],
-    extra_sources=[SAVE_FILE], vendor_sources=[CJSON], scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures']])
+    extra_sources=[SAVE_FILE], vendor_sources=[CJSON], scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','standard']])
 print('PASS: Settings groups, persisted edits, symmetrical transport/remap flow, cancellation and failed switch rollback')
