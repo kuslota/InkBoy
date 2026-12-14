@@ -9,9 +9,14 @@ CODE = r'''
 #include "fake_game_storage.h"
 #include "fake_screen.h"
 #include "host_fakes.h"
+#include "fake_wired.h"
 #include "power.h"
 
 static bool save_ok;
+static controller_transport_t saved_choice = CONTROLLER_WIRED;
+controller_transport_t controller_saved(void) { return saved_choice; }
+esp_err_t controller_save(controller_transport_t t) { host_trace("controller_save(%d)", t); saved_choice = t; return ESP_OK; }
+#define restarts fake_restarts
 static bool asleep;
 static jmp_buf sleep_jump;
 
@@ -84,6 +89,17 @@ int main(void)
     assert(before("gpio_hold_en(17)", "gpio_deep_sleep_hold_en"));
     assert(before("gpio_deep_sleep_hold_en", "game_audio_shutdown"));
     assert(before("game_audio_shutdown", "esp_deep_sleep_start"));
+
+    /* Restart: save the game, then the choice, then unmount, audio, hold the latch, restart. */
+    start(); save_ok = false; saved_choice = CONTROLLER_BLUETOOTH;
+    assert(!power_restart(CONTROLLER_WIRED) && !host_trace_has("controller_save") && !restarts);
+    start(); fake_storage.close_error = ESP_FAIL; saved_choice = CONTROLLER_BLUETOOTH;
+    assert(!power_restart(CONTROLLER_WIRED) && saved_choice == CONTROLLER_BLUETOOTH && !restarts && !host_trace_has("gpio_hold_en(17)"));
+    start(); saved_choice = CONTROLLER_BLUETOOTH;
+    assert(power_restart(CONTROLLER_WIRED) && restarts == 1 && saved_choice == CONTROLLER_WIRED);
+    assert(before("ensure_saved", "controller_save(2)") && before("controller_save(2)", "game_storage_close"));
+    assert(before("game_storage_close", "game_audio_shutdown") && before("game_audio_shutdown", "gpio_hold_en(17)"));
+    assert(before("gpio_hold_en(17)", "esp_restart") && !host_trace_has("esp_deep_sleep_start"));
     return 0;
 }
 '''

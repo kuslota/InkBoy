@@ -7,6 +7,7 @@
 #include "gb_emulator.h"
 #include "input.h"
 #include "latest_frame.h"
+#include "orientation.h"
 #include "menu.h"
 #include "player_fps.h"
 #include "screen.h"
@@ -180,12 +181,16 @@ static void emulate(void *unused)
 static void snapshot(void)
 {
     uint8_t *const packed = screen_packed_image();
+    const bool rotated = orientation_rotated();
     if (atomic_load(&publish_completed) && !atomic_load(&paused)) {
-        latest_frame_copy(&completed_frame, packed);
+        const uint8_t *frame = latest_frame_acquire(&completed_frame);
+        if (rotated) orientation_rotate_packed(packed, frame);
+        else memcpy(packed, frame, GB_PACKED_BYTES);
         return;
     }
     xSemaphoreTake(core_lock, portMAX_DELAY);
-    memcpy(packed, gb_emulator_pixels(), GB_PACKED_BYTES);
+    if (rotated) orientation_rotate_packed(packed, gb_emulator_pixels());
+    else memcpy(packed, gb_emulator_pixels(), GB_PACKED_BYTES);
     xSemaphoreGive(core_lock);
 }
 

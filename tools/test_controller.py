@@ -55,7 +55,7 @@ static void saved_usb(void)
 
 static void saved_value_out_of_range(void)
 {
-    boot(2);
+    boot(3);
     assert(controller_transport() == CONTROLLER_BLUETOOTH && controller_start() == ESP_OK && fake_ble_started);
 }
 

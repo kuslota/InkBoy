@@ -26,6 +26,8 @@ static int64_t probe_deadline = INT64_MAX;
 bool controller_menu_service(void) { if (++services != flip_at) return false; status_value = flip_to; return true; }
 int64_t controller_menu_deadline(void) { return probe_deadline; }
 bool controller_parked(void) { return parked_value; }
+static bool wired_status(void) { return status_value == CONTROLLER_WIRED_CONNECTED; }
+bool controller_remote_connected(void) { return !wired_status() && (fake_input_connected ? fake_input_connected() : true); }
 
 static unsigned input_step, scenario, creates, destroys, fulls, customs, primes, offs, pending, tail = 3;
 static bool analog, content_new, display_error;
@@ -259,7 +261,9 @@ static void waits(void)
     assert(fake_input_last_deadline == fake_input_last_wait_at + 750000);
     assert(choose_once("SETTINGS", CONTROLLER_USB_PC, 3) == -1 && fake_input_waits == 2 && fake_menu_idle_calls == 1);
     assert(fake_input_last_deadline - fake_input_last_wait_at > MENU_PC_AWAKE_US - 1100000 && fake_menu_idle_last_deadline == INT64_MAX);
-    fake_input_connected = connected;
+    fake_input_connected = connected; /* Wired reports connected through input_connected() as well. */
+    /* Wired is connected but not remote: no 10 ms polling, only the panel's own deadline. */
+    assert(choose_once("SETTINGS", CONTROLLER_WIRED_CONNECTED, 1) == -1 && fake_menu_idle_last_deadline - fake_menu_idle_last_at > 10000);
     assert(choose_once("SETTINGS", CONTROLLER_BLE_CONNECTED, 1) == -1 && fake_menu_idle_last_deadline == fake_menu_idle_last_at + 10000);
     int64_t began = host_clock_us;
     assert(choose_once("SETTINGS", CONTROLLER_BLE_CONNECTED, 1500) == -1);

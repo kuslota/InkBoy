@@ -18,10 +18,10 @@ INCLUDES = [APP_FAKES, ROOT / 'main', MODULE / 'ssd1681_fast', MODULE / 'ssd1681
             ROOT / 'managed_components/espressif__cjson/cJSON',
             MODULE_FAKES]
 LIBRARY_FAKES = ['host_gpio.c', 'host_heap.c', 'host_log.c', 'host_nvs.c', 'host_reset.c', 'host_rtos.c', 'host_spi.c',
-                 'host_ssd1681.c', 'fake_usb_detect.c', 'host_app_stubs.c']
+                 'host_ssd1681.c', 'fake_usb_detect.c', 'host_app_stubs.c', 'fake_wired.c']
 # The display path as one unit: menus, gameplay and the fast backend over the fake panel.
 DISPLAY_MODULES = ['fast_display.c', 'game_view.c', 'gray_plan.c', 'gray_plan_parallel.c', 'drive_counters.c', 'screen_draw.c',
-                   'screen.c', 'display_config.c', 'latest_frame.c']
+                   'screen.c', 'display_config.c', 'latest_frame.c', 'orientation.c']
 SESSION_FAKES = ['host_panel.c', 'fake_input.c', 'fake_menu.c', 'fake_game_audio.c',
                  'fake_gb_emulator.c', 'fake_game_storage.c']
 GB_VIDEO = ROOT / 'components/esp32-gameboy/src/gb_core/gb_video.c'
@@ -30,7 +30,9 @@ SAVE_FILE = ROOT / 'components/esp32-gameboy/src/storage/save_file.c'
 CJSON = ROOT / 'managed_components/espressif__cjson/cJSON/cJSON.c'
 PRESET_STORE_MODULES = ['display_preset.c', 'gray_profile_store.c', 'preset_json.c', 'preset_store.c']
 # Tests name only the module they exercise; these sources are linked along with it.
-MODULE_DEPENDENCIES = {'screen.c': ['epd_present.c'], 'menu_idle.c': ['ws154_power.c'], 'power.c': ['ws154_power.c']}
+MODULE_DEPENDENCIES = {'screen.c': ['epd_present.c'], 'screen_draw.c': ['orientation.c'], 'gray_motion.c': ['orientation.c'],
+                       'game_session.c': ['orientation.c'], 'menu_idle.c': ['ws154_power.c', 'wired_pad.c'], 'power.c': ['ws154_power.c'],
+                       'input.c': ['wired_pad.c'], 'controller.c': ['wired_pad.c']}
 
 
 def fake_path(name):

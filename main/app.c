@@ -1,6 +1,7 @@
 #include "clock.h"
 #include "ws154_pins.h"
 #include "controller.h"
+#include "orientation.h"
 #include "display_config.h"
 #include "display_preset.h"
 #include "game_audio.h"
@@ -41,6 +42,7 @@ static void run_player(void)
     if (error != ESP_OK) { screen_message("STARTUP ERROR", "RESET TO RETRY", "CHECK USB LOG", ""); return; }
     input_load_mapping(settings);
     controller_load(settings);
+    orientation_set(controller_transport() == CONTROLLER_WIRED);
     if (gpio_get_level(WS154_BTN_PWR)==0) controller_request_console();
     settings_ui_init(settings);
     (void)display_preset_load_active();

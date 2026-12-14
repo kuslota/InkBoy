@@ -2,10 +2,28 @@
 #include <string.h>
 #include <stdio.h>
 #include "gray_motion.h"
+#include "orientation.h"
 
-static void black_pixel(uint8_t *frame, unsigned x, unsigned y)
+static uint8_t *panel_bit(uint8_t *frame, unsigned *x, unsigned y, uint8_t *mask)
 {
-    frame[y * (SSD1681_WIDTH / 8) + x / 8] &= ~(0x80u >> (x % 8));
+    if (orientation_rotated()) { *x = SSD1681_WIDTH - 1 - *x; y = SSD1681_HEIGHT - 1 - y; }
+    *mask = 0x80u >> (*x % 8);
+    return &frame[y * (SSD1681_WIDTH / 8) + *x / 8];
+}
+
+static void set_pixel(uint8_t *frame, unsigned x, unsigned y, bool white)
+{
+    uint8_t mask, *byte = panel_bit(frame, &x, y, &mask);
+    if (white) *byte |= mask;
+    else *byte &= (uint8_t)~mask;
+}
+
+static void black_pixel(uint8_t *frame, unsigned x, unsigned y) { set_pixel(frame, x, y, false); }
+
+static void invert_pixel(uint8_t *frame, unsigned x, unsigned y)
+{
+    uint8_t mask, *byte = panel_bit(frame, &x, y, &mask);
+    *byte ^= mask;
 }
 
 /* Compact uppercase 5x7 glyphs, encoded as five columns, low bit at the top. */
@@ -112,7 +130,7 @@ void screen_draw_menu(uint8_t *frame, const char *title, const char *subtitle,
         player_text_scaled(frame, y, items[first + row], scale==2 ? 16 : 30, scale);
         if (first + row == selected)
             for (unsigned yy = top + row * 28 + 4; yy < top + row * 28 + 24; ++yy)
-                for (unsigned x = 5; x < 195; ++x) frame[yy * 25 + x / 8] ^= 0x80u >> (x % 8);
+                for (unsigned x = 5; x < 195; ++x) invert_pixel(frame, x, yy);
     }
 
 }
@@ -143,10 +161,7 @@ void screen_draw_hud(uint8_t *frame, game_border_t border)
                 unsigned y = 5 + 2 * row;
                 for (unsigned dy = 0; dy < 2; ++dy)
                     for (unsigned dx = 0; dx < 2; ++dx) {
-                        uint8_t *byte = &frame[(y + dy) * 25 + (x + dx) / 8];
-                        const uint8_t bit = 0x80u >> ((x + dx) % 8);
-                        if (black) *byte |= bit;
-                        else *byte &= (uint8_t)~bit;
+                        set_pixel(frame, x + dx, y + dy, black);
                     }
             }
         left += 16;
@@ -161,11 +176,12 @@ void screen_draw_fps(uint8_t *frame, unsigned tenths, game_border_t border)
     /* Render black text on white in the bottom bezel only; the viewport and top logo are
      * untouched. FILL has a 10px strip, so it uses the small font. */
     const unsigned top = border == BORDER_FILL ? 190 : 172;
-    memset(frame+top*25,0xff,(200-top)*25);
+    const unsigned first = orientation_rotated() ? 0 : top, last = orientation_rotated() ? 200-top : 200;
+    memset(frame+first*25,0xff,(last-first)*25);
     if (border == BORDER_FILL) centered_text(frame,192,label,1);
     else centered_text(frame,180,label,2);
     if (border == BORDER_BLACK_LOGO)
-        for (unsigned i=top*25;i<SSD1681_FRAME_BYTES;++i) frame[i]^=0xff;
+        for (unsigned i=first*25;i<last*25;++i) frame[i]^=0xff;
 }
 
 void screen_draw_gray_motion_labels(uint8_t *frame, unsigned state, bool paused)
@@ -195,7 +211,7 @@ void screen_draw_value_menu(uint8_t *frame, const char *value, const char *const
         player_text(frame, y, items[row], 30);
         if (row == selected)
             for (unsigned yy = y - 6; yy < y + 14; ++yy)
-                for (unsigned x = 5; x < 195; ++x) frame[yy * 25 + x / 8] ^= 0x80u >> (x % 8);
+                for (unsigned x = 5; x < 195; ++x) invert_pixel(frame, x, yy);
     }
 }
 
@@ -213,9 +229,9 @@ static bool controller_shape(int x, int y)
 /* A compact status badge above the centered Home/Controller list. */
 void screen_draw_controller_status(uint8_t *frame, controller_status_t status)
 {
-    static const char *labels[] = {"BLE OFF", "BLE WAIT", "BLE", "USB OFF", "USB WAIT", "USB", "USB: PC"};
-    if ((unsigned)status > CONTROLLER_USB_PC) return;
-    bool connected = status == CONTROLLER_BLE_CONNECTED || status == CONTROLLER_USB_CONNECTED;
+    static const char *labels[] = {"BLE OFF", "BLE WAIT", "BLE", "USB OFF", "USB WAIT", "USB", "USB: PC", "WIRED"};
+    if ((unsigned)status > CONTROLLER_WIRED_CONNECTED) return;
+    bool connected = status == CONTROLLER_BLE_CONNECTED || status == CONTROLLER_USB_CONNECTED || status == CONTROLLER_WIRED_CONNECTED;
     unsigned width = 20 + (unsigned)strlen(labels[status]) * 6;
     unsigned left = (SSD1681_WIDTH - width) / 2;
     if (status == CONTROLLER_USB_PC) {

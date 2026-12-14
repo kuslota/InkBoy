@@ -11,8 +11,8 @@ See [menu controls](ui-controls.md) for navigation and button mapping.
 
 | Group | Contents |
 | --- | --- |
-| Display | Mode, Border, Preset, Tuning; grayscale also has Transition test. Standard Waveshare shows only Mode and Border |
-| Controller | Connection (Bluetooth / USB), Map buttons, for either transport |
+| Display | Fast modes offer Mode, Border, Preset and Tuning. Grayscale adds Transition test. Standard Waveshare shows only Mode and Border |
+| Controller | Connection (Bluetooth / USB / Wired) and Map buttons for any transport |
 | Sound | Game sound On / Off, Volume 1–10 (Left lowers, Right or A raises) |
 | FPS | Show FPS On / Off during gameplay |
 

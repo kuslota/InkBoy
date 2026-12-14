@@ -17,10 +17,15 @@ void latest_frame_publish(latest_frame_t *f, const uint8_t *pixels)
                                       memory_order_acq_rel) & INDEX;
 }
 
-void latest_frame_copy(latest_frame_t *f, uint8_t *pixels)
+const uint8_t *latest_frame_acquire(latest_frame_t *f)
 {
     if (atomic_load_explicit(&f->middle, memory_order_acquire) & DIRTY)
         f->front = atomic_exchange_explicit(&f->middle, f->front,
                                            memory_order_acq_rel) & INDEX;
-    memcpy(pixels, f->pixels[f->front], GB_PACKED_BYTES);
+    return f->pixels[f->front];
+}
+
+void latest_frame_copy(latest_frame_t *f, uint8_t *pixels)
+{
+    memcpy(pixels, latest_frame_acquire(f), GB_PACKED_BYTES);
 }

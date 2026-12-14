@@ -14,3 +14,5 @@ typedef struct {
 void latest_frame_seed(latest_frame_t *f, const uint8_t *pixels);
 void latest_frame_publish(latest_frame_t *f, const uint8_t *pixels);
 void latest_frame_copy(latest_frame_t *f, uint8_t *pixels);
+/* Newest complete frame, owned by the consumer until its next call. */
+const uint8_t *latest_frame_acquire(latest_frame_t *f);
