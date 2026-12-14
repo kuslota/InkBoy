@@ -7,6 +7,7 @@ CODE = r'''
 #include <stdio.h>
 #include <string.h>
 #include "display_preset.h"
+#include "gray_default_profile.h"
 #include "host_fakes.h"
 
 static display_preset_t dithered(const char *name, unsigned black, unsigned white)
@@ -44,11 +45,11 @@ static void defaults(void)
     assert(d->mode == DISPLAY_DITHERED && d->black_pulses == 8 && d->white_pulses == 8 && !strcmp(d->name, "Default"));
     assert(display_preset_valid(d));
     const display_preset_t *g = display_preset_default(DISPLAY_GRAYSCALE);
-    static const uint8_t expected_doses[4][4] = {{0, 2, 4, 7}, {4, 0, 1, 6}, {4, 1, 0, 5}, {7, 3, 2, 0}};
+    static const uint8_t expected_doses[4][4] = {{0, 2, 4, 7}, {4, 0, 2, 6}, {4, 3, 0, 5}, {7, 6, 3, 0}};
     assert(g->mode == DISPLAY_GRAYSCALE && !strcmp(g->name, "Default") && display_preset_valid(g));
     assert(!memcmp(g->gray.tuning.dose, expected_doses, sizeof(expected_doses)));
     assert(g->gray.tuning.retarget_gain == 2 && !g->gray.tuning.scan_policy && !g->gray.strength && g->gray.immediate);
-    assert(gray_profile_holds(&g->gray) == 50791 && g->gray.adaptive.history_mode == 3 && !g->gray.adaptive.weak_wl);
+    assert(gray_profile_holds(&g->gray) == 0xe667 && g->gray.adaptive.history_mode == 3 && !g->gray.adaptive.weak_wl);
     assert(g->gray.adaptive.return_delta[0] == -1 && g->gray.adaptive.reverse_percent[0] == 150);
     assert(!g->black_pulses && !g->white_pulses && d->gray.version == 0);
 }
@@ -180,7 +181,8 @@ static void damaged_labels(void)
     seed_blob("d_values", values, 3);
     seed_name("d_name", "default");
     seed_flag("d_modified", 0);
-    assert(display_preset_load_active() == ESP_OK && display_preset_active_modified(DISPLAY_DITHERED));
+    assert(display_preset_load_active() == ESP_OK);
+    expect_default(DISPLAY_DITHERED);
     host_fakes_reset();
     seed_blob("d_values", values, 3);
     seed_name("d_name", "User 7");
@@ -191,6 +193,29 @@ static void damaged_labels(void)
     seed_blob("d_values", values, 3);
     seed_name("d_name", "User 7");
     assert(display_preset_load_active() == ESP_OK && !display_preset_active_modified(DISPLAY_DITHERED));
+}
+
+static void firmware_update_replaces_only_unedited_default(void)
+{
+    const gray_profile_t old = *gray_default_profile();
+    assert(memcmp(&old, &display_preset_default(DISPLAY_GRAYSCALE)->gray, sizeof(old)));
+    host_fakes_reset();
+    seed_blob("g_values", &old, sizeof(old));
+    seed_name("g_name", "Default");
+    seed_flag("g_modified", 0);
+    assert(display_preset_load_active() == ESP_OK);
+    expect_default(DISPLAY_GRAYSCALE);
+    const struct { const char *name; uint8_t modified; } kept[] = {{"Default", 1}, {"User 1", 0}, {"User 1", 1}};
+    for (unsigned i = 0; i < 3; ++i) {
+        host_fakes_reset();
+        seed_blob("g_values", &old, sizeof(old));
+        seed_name("g_name", kept[i].name);
+        seed_flag("g_modified", kept[i].modified);
+        assert(display_preset_load_active() == ESP_OK);
+        assert(!memcmp(&display_preset_active(DISPLAY_GRAYSCALE)->gray, &old, sizeof(old)));
+        assert(!strcmp(display_preset_active(DISPLAY_GRAYSCALE)->name, kept[i].name));
+        assert(display_preset_active_modified(DISPLAY_GRAYSCALE) == kept[i].modified);
+    }
 }
 
 static void rejects_invalid_and_failed_writes(void)
@@ -238,6 +263,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "immutable")) default_is_never_changed();
     else if (!strcmp(argv[1], "damaged")) damaged_storage();
     else if (!strcmp(argv[1], "labels")) damaged_labels();
+    else if (!strcmp(argv[1], "update")) firmware_update_replaces_only_unedited_default();
     else if (!strcmp(argv[1], "failures")) rejects_invalid_and_failed_writes();
     else if (!strcmp(argv[1], "names")) name_rules();
     else assert(0);
@@ -246,5 +272,5 @@ int main(int argc, char **argv)
 '''
 
 run(CODE, modules=['display_preset.c', 'gray_profile_store.c'],
-    scenarios=[[name] for name in ('defaults', 'fresh', 'persist', 'immutable', 'damaged', 'labels', 'failures', 'names')])
-print('PASS: compiled Defaults, fresh device, NVS persistence of values/name/modified, Default immutability, damaged storage, invalid and failed writes')
+    scenarios=[[name] for name in ('defaults', 'fresh', 'persist', 'immutable', 'damaged', 'labels', 'update', 'failures', 'names')])
+print('PASS: compiled Defaults, fresh device, NVS persistence of values/name/modified, Default immutability, damaged storage, firmware update, invalid and failed writes')

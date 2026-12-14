@@ -85,7 +85,7 @@ static void load_applies_the_active_profile(void)
     gray_profile_t current = gray_profile_current();
     assert(!memcmp(&current, expected, sizeof(current)));
     assert(!memcmp(&fake_gray.config, &expected->tuning, sizeof(expected->tuning)) && !memcmp(&fake_gray.adaptive, &expected->adaptive, sizeof(expected->adaptive)));
-    assert(fake_gray.strength == 0 && fake_gray.immediate && fake_gray.holds == 50791);
+    assert(fake_gray.strength == 0 && fake_gray.immediate && fake_gray.holds == 0xe667);
     assert(host_nvs_commits == 0 && !display_preset_active_modified(DISPLAY_GRAYSCALE));
     /* A stored user preset wins over the Default. */
     display_preset_t user = *display_preset_default(DISPLAY_GRAYSCALE);
@@ -120,12 +120,12 @@ static void change_dose_and_save(void)
     for (unsigned i = 0; i < 9; ++i) lighten_dose(1);
     push(LIGHTEN, 13, 12, 1);
     tuning(1, 1);
-    for (unsigned i = 0; i < 3; ++i) push(DARKEN, 13, 0, -1); /* WHITE > LIGHT: 2, 1, then inert. */
+    for (unsigned i = 0; i < 4; ++i) push(DARKEN, 13, 0, -1); /* WHITE > LIGHT: 3, 2, 1, then inert. */
     push(DARKEN, 13, 12, 1);
     leave();
     run_script();
     assert(gray_config.dose[0][1] == GRAY_DOSE_MAX && gray_config.dose[3][2] == 1);
-    assert(host_nvs_commits == commits + (GRAY_DOSE_MAX - 4) + 1);
+    assert(host_nvs_commits == commits + (GRAY_DOSE_MAX - 4) + 2);
 }
 
 static void persists_across_restart(void)

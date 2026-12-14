@@ -5,9 +5,9 @@
   "settings": {
     "doses": {
       "K": [0, 2, 4, 7],
-      "D": [4, 0, 1, 6],
-      "L": [4, 1, 0, 5],
-      "W": [7, 3, 2, 0]
+      "D": [4, 0, 2, 6],
+      "L": [4, 3, 0, 5],
+      "W": [7, 6, 3, 0]
     },
     "retarget_percent": 100,
     "scan_policy": "auto",
@@ -17,7 +17,7 @@
       "K": [true, true, true, false],
       "D": [false, true, true, false],
       "L": [false, true, true, false],
-      "W": [false, false, true, true]
+      "W": [false, true, true, true]
     },
     "history": "both",
     "weak_white_to_light": "normal",

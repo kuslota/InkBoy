@@ -65,9 +65,9 @@ The Default table (from shade, to shade) is:
 | From \ to | K | D | L | W |
 | --- | --- | --- | --- | --- |
 | K | - | 2 | 4 | 7 |
-| D | 4 | - | 1 | 6 |
-| L | 4 | 1 | - | 5 |
-| W | 7 | 3 | 2 | - |
+| D | 4 | - | 2 | 6 |
+| L | 4 | 3 | - | 5 |
+| W | 7 | 6 | 3 | - |
 
 ### Pair mode and HOLD
 
