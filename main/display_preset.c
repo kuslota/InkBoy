@@ -50,13 +50,24 @@ bool display_preset_same_settings(const display_preset_t *a, const display_prese
     return !memcmp(&a->gray, &b->gray, sizeof(a->gray));
 }
 
+static gray_profile_t calibrated_gray_profile(void)
+{
+    static const uint8_t doses[4][4] = {{0, 2, 4, 7}, {4, 0, 2, 6}, {4, 3, 0, 5}, {7, 6, 3, 0}};
+    enum { HOLD_WHITE_TO_DARK = 1u << (3 * 4 + 1) };
+    gray_profile_t profile = *gray_default_profile();
+    _Static_assert(sizeof(profile.tuning.dose) == sizeof(doses), "One dose per shade pair");
+    memcpy(profile.tuning.dose, doses, sizeof(doses));
+    profile.holds_hi |= HOLD_WHITE_TO_DARK >> 8;
+    return profile;
+}
+
 static void build_defaults(void)
 {
     defaults[DISPLAY_DITHERED] = (display_preset_t){.mode = DISPLAY_DITHERED, .name = PRESET_DEFAULT_NAME,
                                                     .black_pulses = DITHER_PULSES_DEFAULT,
                                                     .white_pulses = DITHER_PULSES_DEFAULT};
     defaults[DISPLAY_GRAYSCALE] = (display_preset_t){.mode = DISPLAY_GRAYSCALE, .name = PRESET_DEFAULT_NAME,
-                                                     .gray = *gray_default_profile()};
+                                                     .gray = calibrated_gray_profile()};
 }
 
 static void ensure_ready(void)
@@ -109,10 +120,13 @@ static esp_err_t load_mode(nvs_handle_t h, display_mode_t mode)
     if (nvs_get_str(h, NAME_KEY[mode], name, &size) == ESP_OK && display_preset_name_valid(name))
         snprintf(loaded.name, sizeof(loaded.name), "%s", name);
     uint8_t flag;
-    bool is_modified = nvs_get_u8(h, MODIFIED_KEY[mode], &flag) == ESP_OK && flag == 1;
-    /* The compiled Default is never a stored name for different values. */
-    if (display_preset_is_default_name(loaded.name) && !display_preset_same_settings(&loaded, &defaults[mode]))
-        is_modified = true;
+    bool has_flag = nvs_get_u8(h, MODIFIED_KEY[mode], &flag) == ESP_OK;
+    bool is_modified = has_flag && flag == 1;
+    if (display_preset_is_default_name(loaded.name) && !display_preset_same_settings(&loaded, &defaults[mode])) {
+        /* An unedited Default differs only when older firmware stored it. */
+        if (has_flag && flag == 0) loaded = defaults[mode];
+        else is_modified = true;
+    }
     active[mode] = loaded;
     modified[mode] = is_modified;
     return ESP_OK;

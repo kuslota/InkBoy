@@ -64,7 +64,7 @@ LIGHTEN DOSES lists the six transitions that make a pixel lighter (black to dark
 
 A dose that is too low leaves the pixel short of its shade. A dose that is too high overshoots, and the pixel ends up too far toward the target. Doses are whole pulses, so each step is a visible change. Larger doses take more frames to finish, which blurs motion. Same-shade entries do not exist: unchanged pixels are always held.
 
-HOLD ON suits the gray targets, where the pulse should end at once. HOLD OFF lets a transition take a second dose in the same slot. The Default turns HOLD off for transitions to black or white, and for white to dark gray. White to light gray has HOLD on.
+HOLD ON suits the gray targets, where the pulse should end at once. HOLD OFF lets a transition take a second dose in the same slot. The Default turns HOLD off for transitions to black or white and on for transitions to the grays.
 
 ### Other grayscale settings
 
@@ -191,4 +191,24 @@ Grayscale `settings`:
 | `weak_white_to_light` | `normal`, `11V` or `8.8V` | SETTLED W>L |
 | `routes` | An object keyed `L>K>L`, `D>K>D`, `D>W>D`, `L>W>L`, `D>L>D`, `L>D>L`. Each value is `{ "return": -3 to 3, "reverse_percent": 50 to 200 in steps of 25, or null }`. `null` follows the retarget dose | Route controls |
 
-The grayscale Default is the author's own tuning for the author's panel. Panels vary, so your best settings may differ.
+The grayscale Default was calibrated on the author's panel, comparing each gray with a clean reference after it was reached from different shades. Panels vary, so your best settings may differ.
+
+### Other tunings to try
+
+**Calibrated V2** is the Default with a gentler white to light gray and a smaller correction after a short trip to black. It is not built in. To try it, change two settings in **History / Selective** and use SAVE AS NEW:
+
+| Setting | Default | Calibrated V2 |
+| --- | --- | --- |
+| SETTLED W>L | NORMAL | 11V |
+| `L > K > L` REVERSE DOSE | 150% | 100% |
+
+**The earlier Default** used fewer doses between the grays and from white. To go back to it, set these under LIGHTEN DOSES and DARKEN DOSES:
+
+| Transition | Default | Earlier Default |
+| --- | --- | --- |
+| Dark to light | 2 | 1 |
+| Light to dark | 3 | 1 |
+| White to dark | 6, HOLD ON | 3, HOLD OFF |
+| White to light | 3 | 2 |
+
+After a firmware update, an unedited Default switches to the new values. Edited settings and your own presets are kept.

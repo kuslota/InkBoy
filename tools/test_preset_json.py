@@ -13,9 +13,9 @@ HISTORY = ['off', 'returns', 'reversals', 'both']
 WEAK = ['normal', '11V', '8.8V']
 
 DITHERED = {'black_pulses': 8, 'white_pulses': 8}
-DEFAULT_GRAY_HOLDS = 50791
+DEFAULT_GRAY_HOLDS = 0xe667
 DEFAULT_GRAY = {
-    'doses': {'K': [0, 2, 4, 7], 'D': [4, 0, 1, 6], 'L': [4, 1, 0, 5], 'W': [7, 3, 2, 0]},
+    'doses': {'K': [0, 2, 4, 7], 'D': [4, 0, 2, 6], 'L': [4, 3, 0, 5], 'W': [7, 6, 3, 0]},
     'retarget_percent': 100, 'scan_policy': 'auto', 'strength': 'stock', 'pair_hold': True,
     'holds': {s: [bool(DEFAULT_GRAY_HOLDS >> (i * 4 + j) & 1) for j in range(4)] for i, s in enumerate(SHADES)},
     'history': 'both', 'weak_white_to_light': 'normal',
