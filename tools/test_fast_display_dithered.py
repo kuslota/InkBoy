@@ -82,7 +82,7 @@ static void arguments_and_session_cap(void)
     assert(fast_display_update(H, frame) == ESP_ERR_INVALID_STATE);
     /* At the session cap, cleaning still fits but preparing another fast waveform does not. */
     assert(fast_display_finish(NULL, frame) == ESP_ERR_INVALID_ARG);
-    for (display_mode_t mode = 0; mode < DISPLAY_MODE_COUNT; ++mode) {
+    for (display_mode_t mode = 0; mode < DISPLAY_PRESET_MODE_COUNT; ++mode) {
         ssd1681_handle_t d;
         assert(ssd1681_create(NULL, &d) == 0 && ssd1681_power_on(d) == 0);
         assert(fast_display_full(d, frame, mode) == 0);

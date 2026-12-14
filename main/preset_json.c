@@ -9,7 +9,7 @@
 /* Real presets nest four deep; cJSON would otherwise recurse up to its 1000 limit on a small stack. */
 #define MAX_NESTING 8
 
-static const char *const MODES[DISPLAY_MODE_COUNT] = {"dithered", "grayscale"};
+static const char *const MODES[DISPLAY_PRESET_MODE_COUNT] = {"dithered", "grayscale"};
 static const char *const SHADES[4] = {"K", "D", "L", "W"};
 static const char *const SCAN_POLICIES[] = {"auto", "one"};
 static const char *const STRENGTHS[] = {"stock", "-13V", "-11V", "-9V"};
@@ -227,7 +227,7 @@ static preset_json_status_t decode_root(const cJSON *root, display_mode_t mode, 
 preset_json_status_t preset_json_decode(const char *json, size_t length, display_mode_t mode, display_preset_t *preset)
 {
     if (length > PRESET_FILE_MAX) return PRESET_JSON_TOO_LARGE;
-    if (mode >= DISPLAY_MODE_COUNT || memchr(json, 0, length) || !nesting_within_limit(json, length)) return PRESET_JSON_MALFORMED;
+    if (mode >= DISPLAY_PRESET_MODE_COUNT || memchr(json, 0, length) || !nesting_within_limit(json, length)) return PRESET_JSON_MALFORMED;
     cJSON *root = cJSON_ParseWithLengthOpts(json, length + 1, NULL, true);
     if (!root) return PRESET_JSON_MALFORMED;
     display_preset_t decoded;

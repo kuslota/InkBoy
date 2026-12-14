@@ -61,6 +61,7 @@ static uint8_t buttons(void)
 
 void fast_display_set_gray_game(const uint8_t *game) { (void)game; }
 unsigned fast_display_gray_last_scans(void) { return 1; }
+unsigned fast_display_standard_last_scans(void) { return 1; }
 unsigned fast_display_pending(ssd1681_handle_t d) { (void)d; return pending; }
 void fast_display_wait_slot(ssd1681_handle_t d, int64_t image_deadline) { (void)d; (void)image_deadline; }
 esp_err_t fast_display_set_dither_pulses(unsigned black, unsigned white) { (void)black; (void)white; return ESP_OK; }

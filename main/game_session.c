@@ -389,7 +389,7 @@ unsigned game_session_play(void)
             unsigned attempts = screen_partial_activations(); activations += attempts; custom += attempts;
             if (error) break;
             if (rows && config.show_fps) player_fps_presented(&fps);
-            analog_on = true;
+            analog_on = config.mode != DISPLAY_STANDARD;
             settling_left = fast_display_pending(d);
             if (!settling_left)
                 ESP_LOGI(TAG, "PLAYER_%s_SETTLED,custom_total,%u", fast_display_drive_name(config.mode), custom);

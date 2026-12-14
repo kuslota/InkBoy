@@ -174,6 +174,19 @@ int main(int argc, char **argv)
     assert(fast_display_wake_time(34000, 33334, 100000, true, 40000) == 34000);
     assert(fast_display_wake_time(34000, 33334, 100000, false, 40000) == 100000);
     assert(fast_display_wake_time(80000, 90000, 50000, true, 40000) == 90000);
+    if (mode == DISPLAY_STANDARD) {
+        start_session(mode,1,7);
+        assert(game_session_play()==1 && !screen_failed() && atomic_load(&paused));
+        assert(host_panel.stock_partials>=5 && !host_panel.scans && host_panel.fulls==1);
+        assert(!host_panel.explicit_masks && !host_panel.fast_transport && !host_panel.analog);
+        assert(fake_audio_playing_on==1 && fake_audio_playing_off==1 && !fake_audio_playing);
+        assert(host_task_priority==1);
+        unsigned before=host_panel.fulls;
+        screen_draw_menu(screen_panel(),"HOME","",(const char *const[]){"RESUME GAME"},1,0);
+        assert(screen_present(true) && host_panel.fulls==before && !screen_pending());
+        assert(screen_close());
+        return 0;
+    }
     if (which < 5) {
         queue_alone(mode, which, budget);
         return 0;
@@ -190,5 +203,6 @@ scenarios = [[early, str(mode), str(which), str(budget)]
              for mode in (0, 1) for which in ((4,) if args.wake_early_us else range(5)) for budget in range(1, 9)]
 if not args.wake_early_us:
     scenarios += [[early, str(mode), str(which), '1'] for mode in (0, 1) for which in (5, 6)]
+    scenarios += [[early, '2', '7', '1']]
 run(CODE, modules=DISPLAY_MODULES, fakes=SESSION_FAKES, optimize='-O2', scenarios=scenarios)
 print('PASS: dithered and grayscale scheduling and continuous-play entry; scripted BOOT exits after 2400+ drives and 2+ minutes; entry-only full refresh with live menu handover, state/audio lifecycle, image priority, HOLD ending, idle stop/resume, immediate tap exit, disconnect, delivery failure and the one-minute autosave queue')

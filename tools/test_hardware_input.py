@@ -118,6 +118,7 @@ esp_err_t ssd1681_analog_power(ssd1681_handle_t d,bool enabled,ssd1681_timing_t 
 void fast_display_set_gray_game(const uint8_t *p) { (void)p; }
 unsigned fast_display_pending(ssd1681_handle_t d) { (void)d;return 0; }
 unsigned fast_display_gray_last_scans(void) { return 1; }
+unsigned fast_display_standard_last_scans(void) { return 1; }
 void fast_display_wait_slot(ssd1681_handle_t d,int64_t deadline) { (void)d;(void)deadline; }
 esp_err_t fast_display_set_dither_pulses(unsigned b,unsigned w) { (void)b;(void)w;return ESP_OK; }
 esp_err_t fast_display_full(ssd1681_handle_t d,const uint8_t *p,display_mode_t mode) { (void)d;(void)p;(void)mode; ++fulls; return ESP_OK; }

@@ -23,6 +23,7 @@ bool display_preset_is_default_name(const char *name);
 bool display_preset_valid(const display_preset_t *preset);
 bool display_preset_same_settings(const display_preset_t *a, const display_preset_t *b);
 
+/* Standard Waveshare has no preset; the getters return NULL for it. */
 const display_preset_t *display_preset_default(display_mode_t mode);
 
 /* Active state lives in NVS namespace "inkboy", so no card is needed at boot. Always leaves valid

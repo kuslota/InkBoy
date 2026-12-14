@@ -78,9 +78,9 @@ static esp_err_t save_value(const char *key, uint8_t next, uint8_t previous)
 
 static void change_mode(void)
 {
-    const char *items[] = {"FAST DITHERED", "FAST GRAYSCALE"};
+    const char *items[] = {"FAST DITHERED", "FAST GRAYSCALE", "STANDARD WAVESHARE"};
     display_config_t next = display_config_get(); unsigned selected = next.mode;
-    int choice = menu_choose("DISPLAY MODE", "", items, 2, &selected, NULL);
+    int choice = menu_choose("DISPLAY MODE", "", items, DISPLAY_MODE_COUNT, &selected, NULL);
     if (choice < 0 || choice == (int)next.mode) return;
     display_mode_t previous = next.mode;
     next.mode = (display_mode_t)choice;
@@ -132,7 +132,7 @@ static void display_settings(void)
         display_preset_active_label(config.mode, active, sizeof active);
         snprintf(preset, sizeof preset, "PRESET: %s", active);
         const char *items[] = {mode, border, preset, "TUNING", "TRANSITION TEST"};
-        int choice = menu_choose("DISPLAY", "", items, config.mode == DISPLAY_GRAYSCALE ? 5 : 4, &selected, NULL);
+        int choice = menu_choose("DISPLAY", "", items, config.mode == DISPLAY_STANDARD ? 2 : config.mode == DISPLAY_GRAYSCALE ? 5 : 4, &selected, NULL);
         if (choice < 0) return;
         if (choice == 0) change_mode();
         else if (choice == 1) change_border();

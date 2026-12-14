@@ -10,14 +10,14 @@
 
 static const char *TAG = "presets";
 static const char *const NAMESPACE = "inkboy";
-static const char *const VALUES_KEY[DISPLAY_MODE_COUNT] = {"d_values", "g_values"};
-static const char *const NAME_KEY[DISPLAY_MODE_COUNT] = {"d_name", "g_name"};
-static const char *const MODIFIED_KEY[DISPLAY_MODE_COUNT] = {"d_modified", "g_modified"};
+static const char *const VALUES_KEY[DISPLAY_PRESET_MODE_COUNT] = {"d_values", "g_values"};
+static const char *const NAME_KEY[DISPLAY_PRESET_MODE_COUNT] = {"d_name", "g_name"};
+static const char *const MODIFIED_KEY[DISPLAY_PRESET_MODE_COUNT] = {"d_modified", "g_modified"};
 enum { DITHER_BLOB_VERSION = 1, DITHER_BLOB_BYTES = 3 };
 
-static display_preset_t defaults[DISPLAY_MODE_COUNT];
-static display_preset_t active[DISPLAY_MODE_COUNT];
-static bool modified[DISPLAY_MODE_COUNT];
+static display_preset_t defaults[DISPLAY_PRESET_MODE_COUNT];
+static display_preset_t active[DISPLAY_PRESET_MODE_COUNT];
+static bool modified[DISPLAY_PRESET_MODE_COUNT];
 static bool ready;
 
 static bool pulses_valid(unsigned pulses) { return pulses >= 1 && pulses <= DITHER_PULSES_MAX; }
@@ -70,7 +70,7 @@ static void ensure_ready(void)
 const display_preset_t *display_preset_default(display_mode_t mode)
 {
     ensure_ready();
-    return &defaults[mode];
+    return (unsigned)mode < DISPLAY_PRESET_MODE_COUNT ? &defaults[mode] : NULL;
 }
 
 static esp_err_t read_values(nvs_handle_t h, display_mode_t mode, display_preset_t *preset)
@@ -128,7 +128,7 @@ esp_err_t display_preset_load_active(void)
         memset(modified, 0, sizeof(modified));
         return result == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : result;
     }
-    for (display_mode_t mode = 0; mode < DISPLAY_MODE_COUNT; ++mode) {
+    for (display_mode_t mode = 0; mode < DISPLAY_PRESET_MODE_COUNT; ++mode) {
         esp_err_t error = load_mode(h, mode);
         if (error) ESP_LOGW(TAG, "stored %s settings unusable: %s; using Default", mode == DISPLAY_DITHERED ? "dithered" : "grayscale",
                             esp_err_to_name(error));
@@ -142,17 +142,18 @@ esp_err_t display_preset_load_active(void)
 const display_preset_t *display_preset_active(display_mode_t mode)
 {
     ensure_ready();
-    return &active[mode];
+    return (unsigned)mode < DISPLAY_PRESET_MODE_COUNT ? &active[mode] : NULL;
 }
 
 bool display_preset_active_modified(display_mode_t mode)
 {
-    return modified[mode];
+    return (unsigned)mode < DISPLAY_PRESET_MODE_COUNT && modified[mode];
 }
 
 bool display_preset_active_is_user(display_mode_t mode)
 {
-    return !display_preset_is_default_name(display_preset_active(mode)->name);
+    const display_preset_t *p = display_preset_active(mode);
+    return p && !display_preset_is_default_name(p->name);
 }
 
 esp_err_t display_preset_set_active(const display_preset_t *preset, bool is_modified)
@@ -183,5 +184,6 @@ esp_err_t display_preset_set_active(const display_preset_t *preset, bool is_modi
 
 void display_preset_active_label(display_mode_t mode, char *label, size_t size)
 {
-    snprintf(label, size, "%s%s", display_preset_active(mode)->name, modified[mode] ? " *" : "");
+    const display_preset_t *p = display_preset_active(mode);
+    snprintf(label, size, "%s%s", p ? p->name : "Waveshare", p && modified[mode] ? " *" : "");
 }
