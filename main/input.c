@@ -4,6 +4,7 @@
 #include "controller.h"
 #include "gb_emulator.h"
 #include "screen.h"
+#include "wired_pad.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -36,6 +37,10 @@ uint8_t input_buttons(void)
 
 typedef struct { bool raw, stable, handled; int64_t changed, pressed; } button_state_t;
 static button_state_t board_buttons[2];
+typedef struct { uint8_t raw, stable; int64_t changed; bool fault; } pad_state_t;
+static pad_state_t pad;
+/* Below the 10 ms sample step so tick jitter cannot push confirmation to the second sample. */
+enum { PAD_DEBOUNCE_US = 8000 };
 static _Atomic bool gameplay;
 static bool chord, chord_reported;
 static int64_t chord_started;
@@ -89,6 +94,7 @@ void input_discard_menu_events(void)
 /* True while a debounce, the 0.7 s hold, the 2 s chord or a simulated press still needs 10 ms samples. */
 static bool sampling_needed(void)
 {
+    if (pad.raw != pad.stable || (pad.fault && read_pin(WIRED_PAD_INT) == 0)) return true;
     for (unsigned i = 0; i < 2; ++i) {
         const button_state_t *b = &board_buttons[i];
         if (b->raw != b->stable || (b->stable && !b->handled)) return true;
@@ -103,9 +109,33 @@ bool input_board_idle(void)
            atomic_load(&event_read) == atomic_load(&event_write);
 }
 
+/* A failed read releases the pad. INT stuck low is polled; INT high (unplugged) is armed so its next fall retries. */
+static void sample_pad(int64_t now)
+{
+    if (!wired_pad_active()) return;
+    uint8_t raw;
+    if (wired_pad_read(&raw)) {
+        if (pad.fault) return;
+        ESP_LOGW(TAG, "PLAYER_WIRED,read,failed");
+        pad.fault = true;
+        pad.raw = pad.stable = 0;
+        wired_pad_publish(0);
+        input_notify();
+        return;
+    }
+    pad.fault = false;
+    if (raw != pad.raw) { pad.raw = raw; pad.changed = now; }
+    if (now - pad.changed >= PAD_DEBOUNCE_US && pad.stable != raw) {
+        pad.stable = raw;
+        wired_pad_publish(raw);
+        input_notify();
+    }
+}
+
 void input_sample_hardware(void)
 {
     int64_t now = esp_timer_get_time();
+    sample_pad(now);
     bool down[2] = {read_pin(WS154_BTN_BOOT) == 0, read_pin(WS154_BTN_PWR) == 0};
     if (down[0] && down[1]) {
         if (!chord) {
@@ -135,7 +165,7 @@ void input_sample_hardware(void)
         }
     }
     if (!down[0] && !down[1] && !board_buttons[0].stable && !board_buttons[1].stable) chord = false;
-    atomic_store(&board_quiet, !down[0] && !down[1] && !sampling_needed());
+    atomic_store(&board_quiet, !down[0] && !down[1] && !pad.stable && !sampling_needed());
 }
 
 static TaskHandle_t watch_task;
@@ -147,7 +177,7 @@ static void button_isr(void *unused)
 {
     (void)unused;
     /* Level types would retrigger while held; the task re-arms once sampling is done. */
-    gpio_intr_disable(WS154_BTN_BOOT); gpio_intr_disable(WS154_BTN_PWR);
+    gpio_intr_disable(WS154_BTN_BOOT); gpio_intr_disable(WS154_BTN_PWR); gpio_intr_disable(WIRED_PAD_INT);
     BaseType_t woken = pdFALSE;
     if (watch_task) vTaskNotifyGiveFromISR(watch_task, &woken);
     if (woken) portYIELD_FROM_ISR();
@@ -162,6 +192,9 @@ static void arm(bool on)
         gpio_set_intr_type(pin, board_buttons[i].raw ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
         gpio_intr_enable(pin);
     }
+    if (!on || !wired_pad_active()) { gpio_intr_disable(WIRED_PAD_INT); return; }
+    gpio_set_intr_type(WIRED_PAD_INT, GPIO_INTR_LOW_LEVEL);
+    gpio_intr_enable(WIRED_PAD_INT);
 }
 
 esp_err_t input_sleep_wakeup(bool enable)
@@ -169,11 +202,13 @@ esp_err_t input_sleep_wakeup(bool enable)
     if (!atomic_load(&interrupts)) return ESP_ERR_INVALID_STATE;
     if (!enable) {
         esp_err_t error = gpio_wakeup_disable(WS154_BTN_BOOT), other = gpio_wakeup_disable(WS154_BTN_PWR);
+        if (wired_pad_active() && !other) other = gpio_wakeup_disable(WIRED_PAD_INT);
         (void)esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
         return error ? error : other;
     }
     esp_err_t error = gpio_wakeup_enable(WS154_BTN_BOOT, GPIO_INTR_LOW_LEVEL);
     if (!error) error = gpio_wakeup_enable(WS154_BTN_PWR, GPIO_INTR_LOW_LEVEL);
+    if (!error && wired_pad_active()) error = gpio_wakeup_enable(WIRED_PAD_INT, GPIO_INTR_LOW_LEVEL);
     if (!error) error = esp_sleep_enable_gpio_wakeup();
     if (error) (void)input_sleep_wakeup(false);
     return error;
@@ -220,6 +255,7 @@ esp_err_t input_start_hardware_watch(void)
         .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     esp_err_t error = gpio_config(&buttons);
     if (error) return error;
+    pad = (pad_state_t){0};
     for (unsigned i = 0; i < 2; ++i) {
         bool down = read_pin(i ? WS154_BTN_PWR : WS154_BTN_BOOT) == 0;
         board_buttons[i] = (button_state_t){.raw = down, .stable = down, .handled = true};
@@ -234,6 +270,7 @@ esp_err_t input_start_hardware_watch(void)
     if (isr == ESP_ERR_INVALID_STATE) isr = ESP_OK;
     if (!isr) isr = gpio_isr_handler_add(WS154_BTN_BOOT, button_isr, NULL);
     if (!isr) isr = gpio_isr_handler_add(WS154_BTN_PWR, button_isr, NULL);
+    if (!isr) isr = gpio_isr_handler_add(WIRED_PAD_INT, button_isr, NULL);
     arm(false);
     atomic_store(&interrupts, isr == ESP_OK);
     if (isr) ESP_LOGW(TAG, "PLAYER_BUTTONS,interrupts,%s,polling", esp_err_to_name(isr));

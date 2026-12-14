@@ -1,5 +1,6 @@
 #include "power.h"
 #include "ws154_pins.h"
+#include "controller.h"
 #include "game_audio.h"
 #include "game_session.h"
 #include "game_storage.h"
@@ -8,6 +9,8 @@
 #include "ws154_power.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
+#include "driver/gpio.h"
 
 static const char *TAG = "player";
 
@@ -27,6 +30,22 @@ void power_off(void)
     game_audio_shutdown();
     ESP_LOGI(TAG, "PLAYER_OFF,saved,1,wake,BOOT");
     esp_deep_sleep_start();
+}
+
+bool power_restart(controller_transport_t transport)
+{
+    if (!game_session_ensure_saved()) return false;
+    const controller_transport_t previous = controller_saved();
+    esp_err_t error = controller_save(transport);
+    if (!error && (error = game_storage_close())) (void)controller_save(previous);
+    if (error) { menu_notice("RESTART ERROR", "COULD NOT SWITCH CONTROLLER", "PREVIOUS CONTROLLER KEPT"); return false; }
+    game_audio_shutdown();
+    (void)screen_close();
+    /* The latch is released again by ws154_power_latch_on() at boot; unheld, the battery may cut out during the reset. */
+    (void)gpio_hold_en(WS154_BATTERY_LATCH);
+    ESP_LOGI(TAG, "PLAYER_RESTART,controller,%d", (int)transport);
+    esp_restart();
+    return true;
 }
 
 esp_err_t power_enable_battery(void)

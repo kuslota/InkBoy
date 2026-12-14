@@ -13,11 +13,17 @@ CODE = r'''
 #include "fake_menu.h"
 #include "fake_ble_gamepad.h"
 #include "fake_usb_gamepad.h"
+#include "fake_wired.h"
 #include "fake_screen.h"
 #include "gray_settings_ui.h"
 #include "host_fakes.h"
 #include "settings_ui.h"
 static unsigned tuning, transitions, cursor, size;
+static int saved_transport = -1;
+static unsigned chip = 1, restarts;
+static bool restart_fails;
+static unsigned label_checks, select_checks;
+bool power_restart(controller_transport_t t) { if (restart_fails) return false; assert(controller_save(t)==ESP_OK); ++restarts; return true; }
 static nvs_handle_t settings;
 void gray_settings_ui_open(void) { ++tuning; }
 void gray_settings_ui_transition_test(void) { ++transitions; }
@@ -32,8 +38,9 @@ static int script(const char *title, const char *subtitle, const char *const *it
     if (!strcmp(title,"SETTINGS")) {
         assert(count == 4 && !strcmp(items[0],"DISPLAY") && !strcmp(items[1],"CONTROLLER") && !strcmp(items[2],"SOUND") && !strcmp(items[3],"FPS"));
     }
-    if (!strcmp(title,"CONTROLLER")) assert(count == 2 && !strncmp(items[0],"CONNECTION:",11) && !strcmp(items[1],"MAP BUTTONS"));
-    if (!strcmp(title,"CONNECTION")) assert(count == 2 && !strcmp(items[0],"BLUETOOTH") && !strcmp(items[1],"USB"));
+    if (!strcmp(title,"CONTROLLER")) { assert(count == 2 && !strncmp(items[0],"CONNECTION:",11) && !strcmp(items[1],"MAP BUTTONS")); if (!chip && !label_checks++) assert(!strcmp(items[0],"CONNECTION: WIRED")); }
+    if (!strcmp(title,"CONNECTION") && !chip && !select_checks++) assert(*selected == CONTROLLER_WIRED);
+    if (!strcmp(title,"CONNECTION")) assert(count == 3 && !strcmp(items[0],"BLUETOOTH") && !strcmp(items[1],"USB") && !strcmp(items[2],"WIRED"));
     if (!strcmp(title,"DISPLAY MODE")) assert(count==3 && !strcmp(items[2],"STANDARD WAVESHARE"));
     if (!strcmp(title,"DISPLAY") && display_config_get().mode==DISPLAY_STANDARD) assert(count==2);
     if (direction) *direction = e.direction;
@@ -43,6 +50,8 @@ static void start(void) {
     host_fakes_reset(); fake_storage_reset(); fake_usb_reset();
     fake_ble_started = false; fake_ble_starts = fake_ble_stops = 0;
     fake_ble_start_error = fake_ble_stop_error = ESP_OK;
+    fake_mcp_reset(chip); restarts = 0;
+    if (saved_transport >= 0) host_nvs_seed("gamepad","controller",HOST_NVS_U8,&(uint8_t){(uint8_t)saved_transport},1);
     assert(nvs_open("gamepad",NVS_READWRITE,&settings)==ESP_OK);
     settings_ui_init(settings); controller_load(settings); assert(controller_start()==ESP_OK);
     display_config_t config = {DISPLAY_DITHERED,8,8,false,BORDER_BLACK_LOGO}; display_config_set(&config);
@@ -103,6 +112,33 @@ static void usb_failure(void) {
     push("CONTROLLER",-1); push("SETTINGS",-1); finish();
     assert(fake_menu_notices==1 && controller_transport()==CONTROLLER_BLUETOOTH && controller_running() && fake_ble_started);
 }
+static void wired_restarts(void) {
+    start();
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",2); push("CONTROLLER",-1); push("SETTINGS",-1); finish();
+    assert(restarts==1 && host_nvs_u8("gamepad","controller")==CONTROLLER_WIRED && !fake_menu_notices);
+    saved_transport = CONTROLLER_WIRED; start(); saved_transport = -1;
+    assert(controller_transport()==CONTROLLER_WIRED && !fake_ble_starts);
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",0); push("CONTROLLER",-1); push("SETTINGS",-1); finish();
+    assert(restarts==1 && host_nvs_u8("gamepad","controller")==CONTROLLER_BLUETOOTH && !fake_menu_notices);
+    saved_transport = CONTROLLER_WIRED; start(); saved_transport = -1;
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",1); push("USB CONTROLLER",1); push("CONTROLLER",-1); push("SETTINGS",-1); finish();
+    assert(restarts==1 && host_nvs_u8("gamepad","controller")==CONTROLLER_USB && !fake_usb_starts);
+    start(); restart_fails = true; /* A failed save or game save aborts: nothing is written. */
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",2); push("CONTROLLER",-1); push("SETTINGS",-1); finish();
+    restart_fails = false;
+    assert(!restarts && controller_saved()!=CONTROLLER_WIRED);
+}
+static void wired_fallback(void) {
+    chip = 0; saved_transport = CONTROLLER_WIRED; start(); saved_transport = -1;
+    assert(controller_transport()==CONTROLLER_BLUETOOTH && controller_saved()==CONTROLLER_WIRED);
+    unsigned shown = 0;
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",0); push("CONTROLLER",-1); push("SETTINGS",-1); (void)shown; finish();
+    assert(restarts==1 && controller_saved()==CONTROLLER_BLUETOOTH && host_nvs_u8("gamepad","controller")==CONTROLLER_BLUETOOTH);
+    saved_transport = CONTROLLER_WIRED; start(); saved_transport = -1;
+    push("SETTINGS",1); push("CONTROLLER",0); push("CONNECTION",2); push("CONTROLLER",-1); push("SETTINGS",-1); finish();
+    assert(restarts==1 && controller_saved()==CONTROLLER_WIRED); /* Retry restarts too. */
+    chip = 1;
+}
 static void startup_validation(void) {
     start();display_config_set(&(display_config_t){DISPLAY_GRAYSCALE,2,2,false,BORDER_BLACK_LOGO});
     settings_ui_load_display();settings_ui_load_toggles();
@@ -132,7 +168,9 @@ static void transport_failures(void) {
 int main(int argc,char **argv) {
     assert(argc==2);
     if(!strcmp(argv[1],"standard")) { standard(); return 0; }
-    if(!strcmp(argv[1],"transport-failures")) transport_failures();
+    if(!strcmp(argv[1],"wired")) wired_restarts();
+    else if(!strcmp(argv[1],"wired-fallback")) wired_fallback();
+    else if(!strcmp(argv[1],"transport-failures")) transport_failures();
     else if(!strcmp(argv[1],"startup")) startup_validation(); else if(!strcmp(argv[1],"commit")) commit_failure();
     else if(!strcmp(argv[1],"groups")) groups(); else if(!strcmp(argv[1],"transports")) transports();
     else if(!strcmp(argv[1],"failures")) failures(); else usb_failure();
@@ -141,5 +179,5 @@ int main(int argc,char **argv) {
 '''
 run(CODE, modules=['settings_ui.c','preset_ui.c','controller.c','display_config.c',*PRESET_STORE_MODULES],
     fakes=['fake_menu.c','fake_input.c','fake_screen.c','fake_game_audio.c','fake_game_storage.c','fake_ble_gamepad.c','fake_usb_gamepad.c'],
-    extra_sources=[SAVE_FILE], vendor_sources=[CJSON], scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','standard']])
+    extra_sources=[SAVE_FILE], vendor_sources=[CJSON], scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','wired','wired-fallback','standard']])
 print('PASS: Settings groups, persisted edits, symmetrical transport/remap flow, cancellation and failed switch rollback')

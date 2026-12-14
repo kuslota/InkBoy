@@ -7,6 +7,7 @@
 #include "gray_settings_ui.h"
 #include "input.h"
 #include "menu.h"
+#include "power.h"
 #include "preset_ui.h"
 #include "screen.h"
 #include "esp_log.h"
@@ -144,19 +145,20 @@ static void display_settings(void)
 
 static void controller_settings(void)
 {
+    static const char *const connections[] = {"BLUETOOTH", "USB", "WIRED"};
     unsigned selected = 0;
     while (!screen_failed()) {
         char connection[40];
-        snprintf(connection, sizeof connection, "CONNECTION: %s", controller_transport() == CONTROLLER_USB ? "USB" : "BLUETOOTH");
+        snprintf(connection, sizeof connection, "CONNECTION: %s", connections[controller_saved()]);
         const char *items[] = {connection, "MAP BUTTONS"};
         int choice = menu_choose("CONTROLLER", "", items, 2, &selected, NULL);
         if (choice < 0) return;
         if (choice == 1) { input_remap(); continue; }
-        const char *connections[] = {"BLUETOOTH", "USB"};
-        unsigned transport = controller_transport();
-        choice = menu_choose("CONNECTION", "", connections, 2, &transport, NULL);
-        if (choice < 0 || (choice == (int)controller_transport() && controller_running())) continue;
+        unsigned transport = controller_saved();
+        choice = menu_choose("CONNECTION", "", connections, 3, &transport, NULL);
+        if (choice < 0 || (choice == (int)controller_saved() && choice == (int)controller_transport() && controller_running())) continue;
         if (choice == CONTROLLER_USB && !menu_confirm("USB CONTROLLER", "HOLD BOTH BUTTONS FOR SERIAL", "USE USB")) continue;
+        if (controller_needs_restart((controller_transport_t)choice)) { (void)power_restart((controller_transport_t)choice); continue; }
         if (!screen_close()) return;
         esp_err_t error = controller_select((controller_transport_t)choice);
         if (error) menu_notice("CONTROLLER ERROR", "COULD NOT SWITCH CONTROLLER", controller_running() ? "PREVIOUS CONTROLLER KEPT" : "CHOOSE ONE AGAIN");

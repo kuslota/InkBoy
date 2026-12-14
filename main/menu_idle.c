@@ -6,6 +6,7 @@
 bool menu_idle_wait(int64_t deadline) { input_wait(deadline); return false; }
 #else
 #include "controller.h"
+#include "wired_pad.h"
 #include "game_session.h"
 #include "ws154_power.h"
 #include "driver/gpio.h"
@@ -23,7 +24,7 @@ static bool possible(void *unused)
     (void)unused;
     /* A started Bluetooth controller and a PC on USB-Serial-JTAG keep the chip awake or lose
      * their link in light sleep; those menus stay awake exactly as before. */
-    bool ok = input_board_idle() && !controller_connected() && !controller_host_running() &&
+    bool ok = input_board_idle() && !controller_remote_connected() && !controller_host_running() &&
               !controller_bluetooth_started() && !usb_serial_jtag_is_connected() && game_session_save_idle();
     return ok;
 }
@@ -50,7 +51,8 @@ static void wait(int64_t until, void *unused) { (void)unused; input_wait(until);
 static bool button_down(void *unused)
 {
     (void)unused;
-    if (gpio_get_level(WS154_BTN_BOOT) != 0 && gpio_get_level(WS154_BTN_PWR) != 0) return false;
+    if (gpio_get_level(WS154_BTN_BOOT) != 0 && gpio_get_level(WS154_BTN_PWR) != 0 &&
+        !(wired_pad_active() && gpio_get_level(WIRED_PAD_INT) == 0)) return false;
     input_watch_wake();
     return true;
 }

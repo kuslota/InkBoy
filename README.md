@@ -50,6 +50,7 @@ Choose **Settings → Controller → Connection**:
 
 - **Bluetooth:** turn on the custom controller. InkBoy finds it automatically as `ESP32 Gamepad`.
 - **USB:** connect the controller with a USB-C to USB-C **data** cable and select USB.
+- **Wired:** for a button board built into the case. See [Wired buttons](#wired-buttons).
 
 If your button wiring differs, use **Settings → Controller → Map buttons**.
 
@@ -75,6 +76,20 @@ The controller shares the port with flashing and serial. Unplugging it does **no
 **To flash:** hold **BOOT + PWR together for at least 2 seconds** until the badge shows **USB: PC**, disconnect the controller, connect your computer, then flash normally. The saved USB preference is unchanged. Restarting returns to controller mode; to return without restarting, disconnect the computer and repeat the gesture.
 
 **For repeated flashing, logging or automation, select Bluetooth first.** USB then stays free across restarts. Some serial tools reset the board when opening the port. See [USB switching and recovery](docs/flashing.md#usb-controller-mode) for details.
+
+### Wired buttons
+
+Wired mode reads 8 buttons from an MCP23017 I/O expander (for example a CJMCU-2317 board) on the board's header:
+
+| MCP23017 | ESP32-S3 |
+| --- | --- |
+| SDA / SCL | GPIO1 / GPIO2 (its own I2C bus) |
+| INTA | GPIO44 |
+| VCC / GND | 3V3 / GND |
+
+Each button connects a pin to GND: GPA0 Down, GPA1 Left, GPA2 Up, GPA3 Right, GPA4 Select, GPA5 B, GPA6 A, GPB0 Start. GPA7 and GPB7 are unused. Any address from 0x20 to 0x27 is found.
+
+The buttons are interrupt driven, so menus still light-sleep. The screen is drawn rotated 180° for a case held the other way up. Switching into or out of Wired saves the game and restarts. If the chip does not answer at startup, InkBoy uses Bluetooth for that session and keeps Wired selected. BOOT and PWR work as usual.
 
 ## Compatibility
 

@@ -3,6 +3,7 @@
 #include "ble_gamepad.h"
 #include "gameboy/usb_gamepad.h"
 #include "input.h"
+#include "wired_pad.h"
 #include "usb_detect.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -29,7 +30,7 @@ static _Atomic uint32_t usb_reports;
 
 const char *controller_transport_name(controller_transport_t transport)
 {
-    return transport == CONTROLLER_USB ? "usb" : "ble";
+    return transport == CONTROLLER_USB ? "usb" : transport == CONTROLLER_WIRED ? "wired" : "ble";
 }
 
 static void usb_report(uint8_t mask, void *unused)
@@ -70,6 +71,11 @@ static void restore_console(void *unused)
 static esp_err_t start_transport(controller_transport_t transport)
 {
     if (transport == CONTROLLER_BLUETOOTH) { bluetooth_started = true; return ble_gamepad_start(); }
+    if (transport == CONTROLLER_WIRED) {
+        const esp_err_t error = wired_pad_start();
+        if (!error) input_watch_wake();
+        return error;
+    }
     if (console_mode) return ESP_OK;
     const usb_gamepad_config_t config = {
         .report = usb_report, .disconnected = usb_disconnected,
@@ -83,6 +89,7 @@ static esp_err_t start_transport(controller_transport_t transport)
 static esp_err_t stop_transport(controller_transport_t transport)
 {
     if (transport == CONTROLLER_BLUETOOTH) return ble_gamepad_stop();
+    if (transport == CONTROLLER_WIRED) return ESP_ERR_NOT_SUPPORTED;
     esp_err_t error = ESP_ERR_TIMEOUT;
     for (unsigned attempt = 0; attempt < USB_STOP_ATTEMPTS && error == ESP_ERR_TIMEOUT; ++attempt)
         error = usb_gamepad_stop();
@@ -123,7 +130,7 @@ bool controller_running(void) { return running || parked; }
 esp_err_t controller_start(void)
 {
     esp_err_t error = start_and_log(saved);
-    if (error && saved == CONTROLLER_USB) error = start_and_log(CONTROLLER_BLUETOOTH);
+    if (error && saved != CONTROLLER_BLUETOOTH) error = start_and_log(CONTROLLER_BLUETOOTH);
     return error;
 }
 
@@ -142,10 +149,19 @@ void controller_wake(void)
     (void)start_and_log(CONTROLLER_USB);
 }
 
+controller_transport_t controller_saved(void) { return saved; }
+esp_err_t controller_save(controller_transport_t transport) { return save(transport); }
+
+bool controller_needs_restart(controller_transport_t transport)
+{
+    return (transport == CONTROLLER_WIRED) != (saved == CONTROLLER_WIRED) || (transport == CONTROLLER_WIRED && active != transport);
+}
+
 esp_err_t controller_select(controller_transport_t transport)
 {
     controller_wake();
     const controller_transport_t previous = active;
+    if (controller_needs_restart(transport)) return ESP_ERR_INVALID_STATE;
     if (transport == previous && running) return transport == saved ? ESP_OK : save(transport);
     esp_err_t error = running ? stop_transport(previous) : ESP_OK;
     if (error) {
@@ -193,8 +209,11 @@ bool controller_connected(void)
     if (diagnostics_controller() >= 0) return true;
 #endif
     if (!running || (active == CONTROLLER_USB && console_mode)) return false;
+    if (active == CONTROLLER_WIRED) return wired_pad_active();
     return active == CONTROLLER_USB ? usb_gamepad_running() && atomic_load(&usb_report_seen) : ble_gamepad_connected();
 }
+
+bool controller_remote_connected(void) { return active != CONTROLLER_WIRED && controller_connected(); }
 
 uint8_t controller_raw(void)
 {
@@ -203,17 +222,20 @@ uint8_t controller_raw(void)
     if (simulated >= 0) return (uint8_t)simulated;
 #endif
     if (!controller_connected()) return 0;
+    if (active == CONTROLLER_WIRED) return wired_pad_mask();
     return active == CONTROLLER_USB ? atomic_load(&usb_mask) : ble_gamepad_raw();
 }
 
 uint32_t controller_reports(void)
 {
+    if (active == CONTROLLER_WIRED) return wired_pad_reports();
     return active == CONTROLLER_USB ? atomic_load(&usb_reports) : ble_gamepad_reports();
 }
 
 controller_status_t controller_status(void)
 {
     if (active == CONTROLLER_USB && console_mode) return CONTROLLER_USB_PC;
+    if (active == CONTROLLER_WIRED) return CONTROLLER_WIRED_CONNECTED;
     unsigned base = active == CONTROLLER_USB ? CONTROLLER_USB_OFF : CONTROLLER_BLE_OFF;
     return (controller_status_t)(base + (!running && !parked ? 0 : controller_connected() ? 2 : 1));
 }

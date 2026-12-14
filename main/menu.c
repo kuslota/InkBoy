@@ -18,11 +18,11 @@ static const char *TAG = "player";
 
 static int64_t earliest(int64_t a, int64_t b) { return a < b ? a : b; }
 
-/* Connected controllers are sampled every 10 ms as before; a waiting transport is rechecked at the
+/* Connected Bluetooth/USB controllers are sampled every 10 ms as before; a waiting transport is rechecked at the
  * badge's 200 ms cadence so a new connection is noticed. Off, PC mode, parked: no polling needed. */
 static int64_t controller_deadline(int64_t now, bool badge, int64_t status_check)
 {
-    if (input_connected()) return now + 10000;
+    if (controller_remote_connected()) return now + 10000;
     const controller_status_t status = controller_status();
     if ((status != CONTROLLER_BLE_WAIT && status != CONTROLLER_USB_WAIT) || controller_parked()) return INT64_MAX;
     return badge ? status_check : now + 200000;
@@ -107,7 +107,7 @@ void menu_notice(const char *title, const char *line1, const char *line2)
     if (!screen_message(title, line1, line2, "")) return;
     input_wait_release(); input_clear_events();
     while (!input_hardware_event() && !(input_buttons() & (GB_BTN_A | GB_BTN_B)))
-        input_wait(esp_timer_get_time() + (input_connected() ? 20000 : 200000));
+        input_wait(esp_timer_get_time() + (controller_remote_connected() ? 20000 : 200000));
     input_wait_release();
 }
 

@@ -58,5 +58,6 @@ Home and Settings → Controller show a badge. It updates only when the state ch
 | Crossed gamepad + BLE WAIT / USB WAIT | Waiting for the selected controller |
 | BLE OFF / USB OFF | Controller service unavailable |
 | PC icon + USB: PC | USB controller stopped; serial/flashing enabled |
+| Solid gamepad + WIRED | Wired buttons found and in use |
 
 For switching USB between controller and computer use, see [USB controller mode](flashing.md#usb-controller-mode).
