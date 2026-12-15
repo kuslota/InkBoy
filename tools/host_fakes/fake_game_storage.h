@@ -13,6 +13,10 @@ typedef struct {
     uint8_t disk_save[8192], disk_state[16];
     size_t disk_save_size;
     bool has_state;
+    uint8_t slots[STATE_MANUAL_SLOT_COUNT][16];
+    bool has_slot[STATE_MANUAL_SLOT_COUNT];
+    esp_err_t save_slot_error, load_slot_error, has_slot_error;
+    unsigned slot_writes, slot_reads;
     game_entry_t listed[GAME_CATALOG_MAX];
     unsigned save_writes, state_writes, state_reads;
 } fake_storage_t;

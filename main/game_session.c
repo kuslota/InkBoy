@@ -4,6 +4,7 @@
 #include "game_audio.h"
 #include "display_preset.h"
 #include "game_storage.h"
+#include "save_ui.h"
 #include "game_video.h"
 #include "game_view.h"
 #include "gb_emulator.h"
@@ -505,11 +506,95 @@ bool game_session_load_checkpoint(void)
     return true;
 }
 
+esp_err_t game_session_slot_exists(unsigned slot, bool *exists)
+{
+    if (!exists || slot < 1 || slot > GAME_SESSION_SLOT_COUNT) return ESP_ERR_INVALID_ARG;
+    *exists = false;
+    if (!game_ready) return ESP_ERR_INVALID_STATE;
+    return game_storage_has_slot(&current_game, slot, current_rom_crc, current_rom_size,
+                                 gb_emulator_state_size(), exists);
+}
+
+bool game_session_has_slot(unsigned slot)
+{
+    bool exists = false;
+    return game_session_slot_exists(slot, &exists) == ESP_OK && exists;
+}
+
+bool game_session_save_slot(unsigned slot)
+{
+    if (!game_ready || slot < 1 || slot > GAME_SESSION_SLOT_COUNT) return false;
+    if (!persist()) {
+        menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / RETRY");
+        return false;
+    }
+    size_t size = gb_emulator_state_size();
+    uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    bool copied = false;
+    if (data) {
+        xSemaphoreTake(core_lock, portMAX_DELAY);
+        copied = gb_emulator_state_copy(data, size);
+        xSemaphoreGive(core_lock);
+    }
+    esp_err_t error = copied ? game_storage_save_slot(&current_game, slot, current_rom_crc,
+                                                       current_rom_size, data, size) : ESP_FAIL;
+    heap_caps_free(data);
+    if (error) {
+        menu_notice("SAVE ERROR", "SLOT COULD NOT BE SAVED", "CHECK CARD / RETRY");
+        return false;
+    }
+    ESP_LOGI(TAG, "SLOT_SAVED,slot,%u,bytes,%zu", slot, size);
+    /* The independent automatic checkpoint remains dirty as before. */
+    return true;
+}
+
+bool game_session_load_slot(unsigned slot)
+{
+    if (!game_ready || slot < 1 || slot > GAME_SESSION_SLOT_COUNT) return false;
+    if (!persist()) {
+        menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / RETRY FROM HOME");
+        return false;
+    }
+    size_t size = gb_emulator_state_size();
+    uint8_t *data = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    esp_err_t error = data ? game_storage_load_slot(&current_game, slot, current_rom_crc,
+                                                     current_rom_size, data, size) : ESP_ERR_NO_MEM;
+    if (!error) {
+        xSemaphoreTake(core_lock, portMAX_DELAY);
+        if (!gb_emulator_state_load(data, size)) error = ESP_ERR_INVALID_STATE;
+        else if (save_size) {
+            /* The restored cartridge RAM must replace the battery file even
+             * for clock-only cartridges which may not set the core dirty bit. */
+            if (gb_emulator_save_copy(save_worker_buffer, save_worker_size)) save_worker_pending = true;
+            else error = ESP_FAIL;
+        }
+        xSemaphoreGive(core_lock);
+    }
+    heap_caps_free(data);
+    if (error) {
+        menu_notice("LOAD ERROR", error == ESP_ERR_NOT_FOUND ? "SLOT IS EMPTY" :
+                    "SAVED STATE COULD NOT BE LOADED", "CURRENT GAME KEPT");
+        return false;
+    }
+    state_dirty = true;
+    ESP_LOGI(TAG, "SLOT_LOADED,slot,%u,bytes,%zu", slot, size);
+    return true;
+}
+
 bool game_session_ensure_saved(void)
 {
     if (!game_ready || (persist() && save_checkpoint())) return true;
     menu_notice("SAVE ERROR", "PROGRESS IS STILL IN MEMORY", "CHECK CARD / CHOOSE AGAIN TO RETRY");
     return false;
+}
+
+/* A preflighted ROM is not a playable selection until the user chooses
+ * Continue, Start New, or a manual slot. Keep its allocation for the core
+ * until the next init, but do not expose it on Home after cancellation. */
+static void cancel_game_selection(void)
+{
+    game_ready = false;
+    state_dirty = false;
 }
 
 static bool load_game(const game_entry_t *entry)
@@ -559,6 +644,48 @@ static bool load_game(const game_entry_t *entry)
     return true;
 }
 
+/* How to begin the loaded game. False when the player backs out of it. */
+static bool choose_start(void)
+{
+    bool resumable = false, slots_present = false;
+    const esp_err_t error = game_storage_has_state(&current_game, current_rom_crc, current_rom_size,
+                                                   gb_emulator_state_size(), &resumable);
+    for (unsigned slot = 1; slot <= GAME_SESSION_SLOT_COUNT; ++slot) {
+        bool present = false;
+        /* An unreadable slot still needs to be reachable for inspection. */
+        if (game_session_slot_exists(slot, &present) || present) slots_present = true;
+    }
+    if (!error && !resumable && !slots_present) return true;
+
+    enum { BACK, CONTINUE, START_NEW, LOAD_STATE, VIDEO, ROWS };
+    static const char *const labels[ROWS] = {MENU_BACK, "CONTINUE SAVED", "START NEW", "LOAD STATE", "VIDEO SETTINGS"};
+    const char *items[ROWS];
+    unsigned rows[ROWS], count = 0, selected = 0;
+    /* Starting new would replace a save that could not be read, so leaving comes first then. */
+    if (error) rows[count++] = BACK;
+    else if (resumable) rows[count++] = CONTINUE;
+    if (slots_present && !resumable) rows[count++] = LOAD_STATE;
+    rows[count++] = START_NEW;
+    if (slots_present && resumable) rows[count++] = LOAD_STATE;
+    rows[count++] = VIDEO;
+    if (!error) rows[count++] = BACK;
+    for (unsigned i = 0; i < count; ++i) items[i] = labels[rows[i]];
+
+    for (;;) {
+        int choice = menu_choose(error ? "SAVE UNAVAILABLE" : "SAVED GAME",
+                                 error ? "OLD FILE KEPT UNTIL YOU PLAY" : current_game.name,
+                                 items, count, &selected, NULL);
+        if (choice < 0) return false;
+        switch (rows[choice]) {
+        case BACK: return false;
+        case START_NEW: return true;
+        case CONTINUE: if (game_session_load_checkpoint()) return true; break;
+        case LOAD_STATE: if (save_ui_open_load()) return true; break;
+        case VIDEO: video_ui_open_game(); break;
+        }
+    }
+}
+
 bool game_session_select(void)
 {
     size_t count = 0; bool truncated = false;
@@ -579,23 +706,9 @@ bool game_session_select(void)
         if (!input_wait_controller()) return false;
         if (!input_mapping_valid() && !input_calibrate()) return false;
         if (load_game(&games[choice - 1])) {
-            bool exists = false;
-            error = game_storage_has_state(&current_game, current_rom_crc,
-                current_rom_size, gb_emulator_state_size(), &exists);
-            if (!error && !exists) return true;
-            const char *resume_items[] = {"CONTINUE SAVED", "START NEW", "VIDEO SETTINGS", MENU_BACK};
-            const char *invalid_items[] = {MENU_BACK, "START NEW"};
-            unsigned resume_selected = 0;
-            if (error) {
-                int action = menu_choose("SAVE UNAVAILABLE", "OLD FILE KEPT UNTIL YOU PLAY",
-                                  invalid_items, 2, &resume_selected, NULL);
-                return action == 1;
-            }
-            int action;
-            while ((action = menu_choose("SAVED GAME", current_game.name, resume_items, 4, &resume_selected, NULL)) == 2)
-                video_ui_open_game();
-            if (action == 0) return game_session_load_checkpoint();
-            return action == 1;
+            if (choose_start()) return true;
+            cancel_game_selection();
+            continue;
         }
         if (screen_failed()) return false;
     }

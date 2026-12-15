@@ -12,6 +12,7 @@
 #include "menu.h"
 #include "power.h"
 #include "screen.h"
+#include "save_ui.h"
 #include "settings_ui.h"
 #include "video_ui.h"
 #include "driver/gpio.h"
@@ -69,26 +70,26 @@ static void run_player(void)
     input_wait_release();
     unsigned selected = 0;
     while (!screen_failed()) {
-        const char *items[] = {"RESUME GAME", "VIDEO SETTINGS", "GAMES", "SETTINGS", "POWER OFF"};
-        const char *no_game[] = {"GAMES","SETTINGS","POWER OFF"};
+        const char *items[] = {"RESUME GAME", "GAMES", "SETTINGS", "POWER OFF"};
+        const char *no_game[] = {"GAMES", "SETTINGS", "POWER OFF"};
         const bool game_ready = game_session_ready();
         int choice = menu_choose("HOME", game_ready ? game_session_name() : "CHOOSE A GAME TO START",
-                                 game_ready ? items : no_game, game_ready ? 5 : 3, &selected, NULL);
+                                 game_ready ? items : no_game, game_ready ? 4 : 3, &selected, NULL);
         if (choice == -2) break;
-        if(choice>=0 && !game_ready) {const unsigned indices[]={2,3,4};choice=indices[choice];}
+        if (choice >= 0 && !game_ready) ++choice;
         bool play = false;
-        if (choice == 0) play = game_session_ensure_saved();
-        else if (choice == 1) video_ui_open_game();
-        else if (choice == 2) play = game_session_select();
-        else if (choice == 3) settings_ui_open();
-        else if (choice == 4) power_off();
-        if (play && !screen_failed() && input_wait_controller()) {
+        if (choice == 0) play = save_ui_open_game();
+        else if (choice == 1) play = game_session_select();
+        else if (choice == 2) settings_ui_open();
+        else if (choice == 3) power_off();
+        while (play && !screen_failed() && input_wait_controller()) {
             if (!screen_close()) break;
             input_wait_release(); input_clear_events();
             (void)game_session_play();
             if (screen_failed()) break;
-            game_session_ensure_saved();
+            if (!game_session_ensure_saved()) break;
             selected = 0;
+            play = save_ui_open_game();
         }
     }
     ESP_LOGE(TAG, "Player stopped; panel off. Reset required.");
