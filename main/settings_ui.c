@@ -34,14 +34,14 @@ static void load_recovery(display_config_t *config)
     size_t size = sizeof blob;
     if (nvs_get_blob(settings, "recovery", blob, &size) || size != sizeof blob || blob[0] != RECOVERY_BLOB_VERSION ||
         blob[1] > GRAPHICS_BALANCED || blob[7] > 1) return;
-    const recovery_tuning_t tuning = {blob[2], blob[3], blob[4], blob[5], blob[6], blob[7]};
-    if (!recovery_tuning_valid(&tuning)) return;
+    const gray_recovery_tuning_t tuning = {blob[2], blob[3], blob[4], blob[5], blob[6], blob[7]};
+    if (!gray_recovery_tuning_valid(&tuning)) return;
     config->custom = tuning;
     config->custom_base = (graphics_t)blob[1];
     config->custom_saved = true;
 }
 
-esp_err_t settings_ui_save_recovery(const recovery_tuning_t *t, graphics_t base)
+esp_err_t settings_ui_save_recovery(const gray_recovery_tuning_t *t, graphics_t base)
 {
     const uint8_t blob[RECOVERY_BLOB_BYTES] = {RECOVERY_BLOB_VERSION, (uint8_t)base, t->black_pulses, t->light_halves,
                                                t->dark_halves, t->groups, t->tile_edge, t->keep_paths};

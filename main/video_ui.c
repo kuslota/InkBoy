@@ -120,20 +120,20 @@ static const tuning_row_t TUNING_ROWS[] = {
 };
 enum { TUNING_COUNT = COUNT(TUNING_ROWS) };
 
-static unsigned tuning_value(const recovery_tuning_t *t, unsigned row)
+static unsigned tuning_value(const gray_recovery_tuning_t *t, unsigned row)
 {
     const unsigned values[TUNING_COUNT] = {t->black_pulses, t->light_halves, t->dark_halves, t->groups, t->tile_edge, t->keep_paths};
     return values[row];
 }
 
-static void tuning_assign(recovery_tuning_t *t, unsigned row, unsigned value)
+static void tuning_assign(gray_recovery_tuning_t *t, unsigned row, unsigned value)
 {
     if (row == 5) { t->keep_paths = value != 0; return; }
     uint8_t *const fields[] = {&t->black_pulses, &t->light_halves, &t->dark_halves, &t->groups, &t->tile_edge};
     *fields[row] = (uint8_t)value;
 }
 
-static unsigned tuning_index(const recovery_tuning_t *t, unsigned row)
+static unsigned tuning_index(const gray_recovery_tuning_t *t, unsigned row)
 {
     unsigned i = 0;
     while (i + 1 < TUNING_ROWS[row].count && TUNING_ROWS[row].values[i] != tuning_value(t, row)) ++i;
@@ -141,11 +141,11 @@ static unsigned tuning_index(const recovery_tuning_t *t, unsigned row)
 }
 
 /* Editing a built-in profile turns it into Custom. Only one Custom is kept. */
-static void save_custom(const recovery_tuning_t *tuning)
+static void save_custom(const gray_recovery_tuning_t *tuning)
 {
     display_config_t config = display_config_get();
     const bool editing = config.graphics == GRAPHICS_CUSTOM;
-    if (!editing && config.custom_saved && !recovery_tuning_equal(&config.custom, tuning) &&
+    if (!editing && config.custom_saved && !gray_recovery_tuning_equal(&config.custom, tuning) &&
         !menu_confirm("CUSTOM GRAPHICS", "REPLACE SAVED CUSTOM?", "REPLACE")) return;
     const graphics_t base = editing ? config.custom_base : config.graphics;
     if (settings_ui_save_recovery(tuning, base)) {
@@ -164,7 +164,7 @@ static void recovery_settings(void)
     unsigned selected = 0;
     while (!screen_failed()) {
         const display_config_t config = display_config_get();
-        const recovery_tuning_t *tuning = display_config_recovery(&config);
+        const gray_recovery_tuning_t *tuning = display_config_recovery(&config);
         if (!tuning) return;
         char labels[TUNING_COUNT][LABEL_BYTES], reset[LABEL_BYTES];
         const char *items[TUNING_COUNT + 1];
@@ -185,7 +185,7 @@ static void recovery_settings(void)
         unsigned current = tuning_index(tuning, (unsigned)choice);
         int value = menu_choose(row->name, "", row->labels, row->count, &current, NULL);
         if (value < 0 || row->values[value] == tuning_value(tuning, (unsigned)choice)) continue;
-        recovery_tuning_t next = *tuning;
+        gray_recovery_tuning_t next = *tuning;
         tuning_assign(&next, (unsigned)choice, row->values[value]);
         save_custom(&next);
     }

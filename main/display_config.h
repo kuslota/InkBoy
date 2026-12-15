@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "display_mode.h"
-#include "recovery_tuning.h"
+#include "gray_recovery.h"
 
 /* What surrounds the game image during play. */
 typedef enum { BORDER_BLACK_LOGO, BORDER_WHITE, BORDER_WHITE_LOGO, BORDER_FILL, BORDER_COUNT } game_border_t;
@@ -19,7 +19,7 @@ typedef struct {
     bool scene_refresh;
     bool custom_saved;
     graphics_t custom_base;
-    recovery_tuning_t custom;
+    gray_recovery_tuning_t custom;
 } display_config_t;
 
 enum { VIDEO_MODE = 1, VIDEO_BORDER = 2, VIDEO_GRAPHICS = 4, VIDEO_SCENE_REFRESH = 8 };
@@ -44,8 +44,8 @@ display_config_t display_config_for_game(void);
 void display_config_set_playing(bool playing);
 
 /* NULL when the configuration leaves grays alone. */
-const recovery_tuning_t *display_config_recovery(const display_config_t *config);
-const recovery_tuning_t *display_config_profile(graphics_t graphics);
+const gray_recovery_tuning_t *display_config_recovery(const display_config_t *config);
+const gray_recovery_tuning_t *display_config_profile(graphics_t graphics);
 
 const char *display_config_mode_name(void);
 const char *display_config_mode_label(display_mode_t mode);

@@ -31,8 +31,8 @@ ROM_FILE = ROOT / 'components/esp32-gameboy/src/storage/rom_file.c'
 CJSON = ROOT / 'managed_components/espressif__cjson/cJSON/cJSON.c'
 PRESET_STORE_MODULES = ['display_preset.c', 'gray_profile_store.c', 'preset_json.c', 'preset_store.c']
 # Tests name only the module they exercise; these sources are linked along with it.
-MODULE_DEPENDENCIES = {'screen.c': ['epd_present.c'], 'screen_draw.c': ['orientation.c'], 'gray_motion.c': ['orientation.c'],
-                       'game_session.c': ['orientation.c', 'display_preset.c', 'gray_profile_store.c'],
+MODULE_DEPENDENCIES = {'fast_display.c': ['gray_doses.c'], 'game_session.c': ['orientation.c', 'display_preset.c', 'gray_profile_store.c', 'gray_recovery.c'],
+                       'screen.c': ['epd_present.c'], 'screen_draw.c': ['orientation.c'], 'gray_motion.c': ['orientation.c'],
                        'settings_ui.c': ['video_ui.c'], 'menu_idle.c': ['ws154_power.c', 'wired_pad.c'], 'power.c': ['ws154_power.c'],
                        'input.c': ['wired_pad.c'], 'controller.c': ['wired_pad.c']}
 

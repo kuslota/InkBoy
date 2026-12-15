@@ -83,10 +83,10 @@ static const char *const BASE = "MODE: FAST GRAYSCALE,BORDER: BLACK LOGO,GRAPHIC
 
 static void profiles(void)
 {
-    const recovery_tuning_t *q = display_config_profile(GRAPHICS_QUALITY), *b = display_config_profile(GRAPHICS_BALANCED);
+    const gray_recovery_tuning_t *q = display_config_profile(GRAPHICS_QUALITY), *b = display_config_profile(GRAPHICS_BALANCED);
     assert(q->black_pulses == 4 && q->light_halves == 7 && q->dark_halves == 3 && q->groups == 8 && q->tile_edge == 8 && !q->keep_paths);
     assert(b->black_pulses == 2 && b->light_halves == 5 && b->dark_halves == 2 && b->groups == 8 && b->tile_edge == 8 && !b->keep_paths);
-    assert(recovery_tuning_valid(q) && recovery_tuning_valid(b) && !display_config_profile(GRAPHICS_PERFORMANCE));
+    assert(gray_recovery_tuning_valid(q) && gray_recovery_tuning_valid(b) && !display_config_profile(GRAPHICS_PERFORMANCE));
     display_config_t c = display_config_get();
     c.graphics = GRAPHICS_CUSTOM;
     assert(display_config_recovery(&c) == b);
@@ -135,8 +135,8 @@ static void custom_tuning(void)
     play_script(video_ui_open);
     restart();
     display_config_t c = display_config_get();
-    const recovery_tuning_t saved = {.black_pulses = 2, .light_halves = 6, .dark_halves = 2, .groups = 16, .tile_edge = 8, .keep_paths = true};
-    assert(c.graphics == GRAPHICS_CUSTOM && c.custom_base == GRAPHICS_BALANCED && recovery_tuning_equal(display_config_recovery(&c), &saved));
+    const gray_recovery_tuning_t saved = {.black_pulses = 2, .light_halves = 6, .dark_halves = 2, .groups = 16, .tile_edge = 8, .keep_paths = true};
+    assert(c.graphics == GRAPHICS_CUSTOM && c.custom_base == GRAPHICS_BALANCED && gray_recovery_tuning_equal(display_config_recovery(&c), &saved));
 
     /* Resetting leaves Custom available; replacing it needs a yes. */
     push("DISPLAY", 4, NULL);

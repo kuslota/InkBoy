@@ -3,7 +3,14 @@
 from host_build import run, DISPLAY_MODULES, SESSION_FAKES, GB_VIDEO
 
 CODE = r'''
+#include "gray_recovery.h"
+static gray_recovery_t *watch_create(const uint8_t *packed, const gray_recovery_tuning_t *tuning, bool scene_refresh);
+static bool watch_frame(gray_recovery_t *recovery, uint8_t *packed);
+#define gray_recovery_create watch_create
+#define gray_recovery_frame watch_frame
 #include "game_session.c"
+#undef gray_recovery_create
+#undef gray_recovery_frame
 #include <assert.h>
 #include "fake_gb_emulator.h"
 #include "fake_input.h"
@@ -13,14 +20,19 @@ CODE = r'''
 
 enum { STILL = 3000000, END = 5000000 };
 static int64_t origin;
-static unsigned launches, releases, reloads;
-static gray_doses_t last;
+static unsigned launches, reloads;
+static gray_recovery_tuning_t used;
 void gray_settings_ui_load(void) { ++reloads; }
-void gray_doses_use_once(gray_doses_t doses)
+static gray_recovery_t *watch_create(const uint8_t *packed, const gray_recovery_tuning_t *tuning, bool scene_refresh)
 {
-    launches += doses.launched != NULL;
-    releases += doses.released != NULL;
-    if (doses.black) last = doses;
+    used = *tuning;
+    return gray_recovery_create(packed, tuning, scene_refresh);
+}
+static bool watch_frame(gray_recovery_t *r, uint8_t *packed)
+{
+    const bool launched = gray_recovery_frame(r, packed);
+    launches += launched;
+    return launched;
 }
 
 /* A one-second pan between the two grays, then a still picture with one moving sprite. */
@@ -39,7 +51,7 @@ static unsigned boot_event(void)
 }
 
 static void on_full(const uint8_t *frame) { (void)frame; if (host_panel.fulls == 1) origin = host_clock_us; }
-static bool no_recovery_memory(size_t size, unsigned caps) { (void)caps; return size == sizeof(gray_groups_t); }
+static bool no_recovery_memory(size_t size, unsigned caps) { (void)caps; return size > 130000; }
 
 static void play(display_config_t global, game_video_t game, bool fail_memory)
 {
@@ -54,7 +66,7 @@ static void play(display_config_t global, game_video_t game, bool fail_memory)
     core_lock = xSemaphoreCreateMutex();
     atomic_store(&paused, true);
     save_size = 0;
-    launches = releases = reloads = 0; last = (gray_doses_t){0}; origin = 0;
+    launches = reloads = 0; used = (gray_recovery_tuning_t){0}; origin = 0;
     host_heap_fail_hook = fail_memory ? no_recovery_memory : NULL;
     assert(game_session_play() == 1 && !screen_failed() && !recovery);
     host_heap_fail_hook = NULL;
@@ -72,16 +84,16 @@ int main(void)
     const display_config_t balanced = {.mode = DISPLAY_GRAYSCALE, .dither_black_pulses = 8, .dither_white_pulses = 8, .graphics = GRAPHICS_BALANCED};
     play(balanced, (game_video_t){0}, false);
     const unsigned gradual = launches;
-    assert(gradual >= 8 && releases == launches && reloads == 1 && last.black == 2 && last.light_halves == 5 && last.dark_halves == 2);
+    assert(gradual >= 8 && reloads == 1 && gray_recovery_tuning_equal(&used, gray_recovery_balanced()));
 
     play(balanced, (game_video_t){.overrides = VIDEO_GRAPHICS | VIDEO_SCENE_REFRESH, .graphics = GRAPHICS_QUALITY, .scene_refresh = true}, false);
-    assert(launches && launches < gradual && releases == launches && last.black == 4 && last.light_halves == 7 && last.dark_halves == 3);
+    assert(launches && launches < gradual && gray_recovery_tuning_equal(&used, gray_recovery_quality()));
 
     play(balanced, (game_video_t){.overrides = VIDEO_GRAPHICS, .graphics = GRAPHICS_PERFORMANCE}, false);
-    assert(!launches && !last.black && !reloads);
+    assert(!launches && !used.black_pulses && !reloads);
 
     play(balanced, (game_video_t){.overrides = VIDEO_MODE, .mode = DISPLAY_DITHERED}, false);
-    assert(!launches && !last.black);
+    assert(!launches && !used.black_pulses);
 
     display_config_t dithered = balanced;
     dithered.mode = DISPLAY_DITHERED;
@@ -98,4 +110,4 @@ int main(void)
 '''
 
 run(CODE, modules=DISPLAY_MODULES, fakes=SESSION_FAKES, extra_sources=[GB_VIDEO], optimize='-O2')
-print('PASS: profiles and per-game overrides reach the doses; no recovery in Performance, dithered or without memory; one clean refresh when the mode changes')
+print('PASS: profiles and per-game overrides reach recovery; no recovery in Performance, dithered or without memory; one clean refresh when the mode changes')

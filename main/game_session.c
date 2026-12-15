@@ -7,8 +7,7 @@
 #include "game_video.h"
 #include "game_view.h"
 #include "gb_emulator.h"
-#include "gray_doses.h"
-#include "gray_regional.h"
+#include "gray_recovery.h"
 #include "gray_settings_ui.h"
 #include "input.h"
 #include "latest_frame.h"
@@ -30,7 +29,7 @@
 #include <string.h>
 
 _Static_assert(GAME_VIEW_PACKED_ROW == GB_PACKED_ROW, "game_view scales the emulator's packed rows");
-_Static_assert((int)GB_PACKED_BYTES == (int)GROUP_BYTES, "recovery works on the emulator's packed image");
+_Static_assert(GB_PACKED_BYTES == GRAY_RECOVERY_BYTES, "recovery works on the emulator's packed image");
 
 static const char *TAG = "player";
 static latest_frame_t completed_frame;
@@ -62,8 +61,7 @@ static _Atomic int64_t display_deadline;
 /* Covers tick-rounded pacing wakes and planner-worker preemption on core 1. */
 #define RENDER_MARGIN_US 2000
 
-static gray_groups_t *recovery;
-static recovery_tuning_t recovery_tuning;
+static gray_recovery_t *recovery;
 
 /* The handle is protected through notification and cleared before self-delete,
  * so an asynchronous screen error can safely wake a paused worker. */
@@ -341,38 +339,23 @@ static bool persist(void)
 /* A game without recovery is still playable, so running out of memory is not an error. */
 static void start_recovery(const display_config_t *config)
 {
-    const recovery_tuning_t *tuning = display_config_recovery(config);
+    const gray_recovery_tuning_t *tuning = display_config_recovery(config);
     if (!tuning) return;
-    recovery = heap_caps_malloc(sizeof(*recovery), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    recovery = gray_recovery_create(screen_packed_image(), tuning, config->scene_refresh);
     if (!recovery) { ESP_LOGW(TAG, "PLAYER_RECOVERY_UNAVAILABLE"); return; }
-    recovery_tuning = *tuning;
-    gray_regional_init(recovery, screen_packed_image(), &recovery_tuning, config->scene_refresh);
-    const gray_profile_t profile = recovery_panel_profile(display_preset_active(DISPLAY_GRAYSCALE)->gray);
+    const gray_profile_t profile = gray_recovery_profile(display_preset_active(DISPLAY_GRAYSCALE)->gray);
     (void)fast_display_set_gray_immediate(profile.immediate);
     (void)fast_display_set_gray_holds(gray_profile_holds(&profile));
     ESP_LOGI(TAG, "PLAYER_RECOVERY,graphics,%u,scene_refresh,%u,black,%u,light_halves,%u,dark_halves,%u",
-             config->graphics, config->scene_refresh, recovery_tuning.black_pulses, recovery_tuning.light_halves,
-             recovery_tuning.dark_halves);
-}
-
-static void recover_grays(uint8_t *packed)
-{
-    if (!recovery) return;
-    const bool launched = gray_regional_frame(recovery, packed);
-    gray_doses_use_once((gray_doses_t){
-        .launched = launched ? recovery->black[0] : NULL,
-        .released = recovery->releasing ? recovery->black[1] : NULL,
-        .returning = {recovery->returning[0] ? recovery->black[2] : NULL, recovery->returning[1] ? recovery->black[3] : NULL},
-        .black = recovery_tuning.black_pulses,
-        .light_halves = recovery_tuning.light_halves, .dark_halves = recovery_tuning.dark_halves});
+             config->graphics, config->scene_refresh, tuning->black_pulses, tuning->light_halves,
+             tuning->dark_halves);
 }
 
 static void stop_recovery(void)
 {
     if (!recovery) return;
-    heap_caps_free(recovery);
+    gray_recovery_destroy(recovery);
     recovery = NULL;
-    gray_doses_use_once((gray_doses_t){0});
     gray_settings_ui_load();
 }
 
@@ -424,7 +407,7 @@ unsigned game_session_play(void)
         unsigned rows = 0;
         if (now >= next_image) {
             snapshot();
-            recover_grays(packed);
+            if (recovery) (void)gray_recovery_frame(recovery, packed);
             rows = convert_image(video, packed, panel);
             ESP_LOGI(TAG, "PLAYER_%s_SAMPLE,due_us,%" PRId64 ",start_us,%" PRId64 ",ready_us,%" PRId64,
                      fast_display_drive_name(config.mode), next_image, now, esp_timer_get_time());

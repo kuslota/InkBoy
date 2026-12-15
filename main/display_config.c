@@ -1,9 +1,6 @@
 #include "display_config.h"
 #include "fast_display.h"
 
-static const recovery_tuning_t quality = {.black_pulses = 4, .light_halves = 7, .dark_halves = 3, .groups = 8, .tile_edge = 8};
-static const recovery_tuning_t balanced = {.black_pulses = 2, .light_halves = 5, .dark_halves = 2, .groups = 8, .tile_edge = 8};
-
 static display_config_t current = {
     .mode = DISPLAY_GRAYSCALE,
     .dither_black_pulses = DITHER_PULSES_DEFAULT,
@@ -39,17 +36,17 @@ display_config_t display_config_for_game(void)
     return config;
 }
 
-const recovery_tuning_t *display_config_profile(graphics_t graphics)
+const gray_recovery_tuning_t *display_config_profile(graphics_t graphics)
 {
-    return graphics == GRAPHICS_QUALITY ? &quality : graphics == GRAPHICS_BALANCED ? &balanced : NULL;
+    return graphics == GRAPHICS_QUALITY ? gray_recovery_quality() : graphics == GRAPHICS_BALANCED ? gray_recovery_balanced() : NULL;
 }
 
-const recovery_tuning_t *display_config_recovery(const display_config_t *config)
+const gray_recovery_tuning_t *display_config_recovery(const display_config_t *config)
 {
     if (config->mode != DISPLAY_GRAYSCALE) return NULL;
     if (config->graphics != GRAPHICS_CUSTOM) return display_config_profile(config->graphics);
     /* A card from another InkBoy can ask for Custom before this one has any. */
-    return config->custom_saved ? &config->custom : &balanced;
+    return config->custom_saved ? &config->custom : gray_recovery_balanced();
 }
 
 const char *display_config_mode_label(display_mode_t mode)
