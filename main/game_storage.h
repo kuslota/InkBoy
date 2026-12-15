@@ -1,6 +1,7 @@
 #pragma once
 #include "esp_err.h"
 #include "game_catalog.h"
+#include "state_file.h"
 #include <stdint.h>
 #include <stddef.h>
 esp_err_t game_storage_mount(void);
@@ -25,3 +26,10 @@ esp_err_t game_storage_load_state(const game_entry_t *entry, uint32_t rom_crc32,
 esp_err_t game_storage_has_state(const game_entry_t *entry, uint32_t rom_crc32,
                                  uint32_t rom_size, size_t exact_payload_size,
                                  bool *exists);
+
+esp_err_t game_storage_save_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                 uint32_t rom_size, const uint8_t *payload, size_t payload_size);
+esp_err_t game_storage_load_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                 uint32_t rom_size, uint8_t *payload, size_t exact_payload_size);
+esp_err_t game_storage_has_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                uint32_t rom_size, size_t exact_payload_size, bool *exists);

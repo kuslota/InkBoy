@@ -179,12 +179,33 @@ esp_err_t game_storage_has_state(const game_entry_t *entry, uint32_t rom_crc32,
     *exists = false;
     char path[GAME_PATH_BYTES];
     if (!card || !state_path_for(entry, path)) return ESP_ERR_INVALID_STATE;
-    uint8_t *probe = malloc(exact_payload_size);
-    if (!probe) return ESP_ERR_NO_MEM;
-    state_file_status_t status = state_file_read(path, rom_crc32, rom_size,
-                                                 probe, exact_payload_size);
-    free(probe);
-    if (status == STATE_FILE_MISSING) return ESP_OK;
-    if (status == STATE_FILE_OK) *exists = true;
-    return state_error(status);
+    /* Use the same PSRAM-backed validation as manual slots. */
+    return state_error(state_file_slot_exists(path, 0, rom_crc32, rom_size,
+                                             exact_payload_size, exists));
+}
+
+esp_err_t game_storage_save_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                 uint32_t rom_size, const uint8_t *payload, size_t payload_size)
+{
+    char path[GAME_PATH_BYTES];
+    if (!card || !state_path_for(entry, path)) return ESP_ERR_INVALID_STATE;
+    return state_error(state_file_slot_write(path, slot, rom_crc32, rom_size, payload, payload_size));
+}
+
+esp_err_t game_storage_load_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                 uint32_t rom_size, uint8_t *payload, size_t exact_payload_size)
+{
+    char path[GAME_PATH_BYTES];
+    if (!card || !state_path_for(entry, path)) return ESP_ERR_INVALID_STATE;
+    return state_error(state_file_slot_read(path, slot, rom_crc32, rom_size, payload, exact_payload_size));
+}
+
+esp_err_t game_storage_has_slot(const game_entry_t *entry, unsigned slot, uint32_t rom_crc32,
+                                uint32_t rom_size, size_t exact_payload_size, bool *exists)
+{
+    char path[GAME_PATH_BYTES];
+    if (!exists) return ESP_ERR_INVALID_ARG;
+    *exists = false;
+    if (!card || !state_path_for(entry, path)) return ESP_ERR_INVALID_STATE;
+    return state_error(state_file_slot_exists(path, slot, rom_crc32, rom_size, exact_payload_size, exists));
 }

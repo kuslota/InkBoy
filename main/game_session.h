@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include "display_config.h"
+#include "state_file.h"
 #include "esp_err.h"
 
 bool game_session_start(void);
@@ -20,3 +21,9 @@ bool game_session_ensure_saved(void);
 bool game_session_save_idle(void);
 void game_session_save_state(void);
 bool game_session_load_checkpoint(void);
+
+#define GAME_SESSION_SLOT_COUNT STATE_MANUAL_SLOT_COUNT
+esp_err_t game_session_slot_exists(unsigned slot, bool *exists);
+bool game_session_has_slot(unsigned slot);
+bool game_session_save_slot(unsigned slot);
+bool game_session_load_slot(unsigned slot);

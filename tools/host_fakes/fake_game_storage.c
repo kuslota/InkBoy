@@ -113,3 +113,38 @@ esp_err_t game_storage_has_state(const game_entry_t *entry, uint32_t rom_crc32, 
     *exists = fake_storage.has_state;
     return fake_storage.has_state_error;
 }
+
+esp_err_t game_storage_save_slot(const game_entry_t *entry, unsigned slot, uint32_t crc,
+                                 uint32_t rom_size, const uint8_t *payload, size_t size)
+{
+    (void)entry; (void)crc; (void)rom_size;
+    assert(!host_mutexes_held && slot >= 1 && slot <= STATE_MANUAL_SLOT_COUNT);
+    assert(size <= sizeof(fake_storage.slots[0]));
+    ++fake_storage.slot_writes;
+    if (fake_storage.save_slot_error) return fake_storage.save_slot_error;
+    memcpy(fake_storage.slots[slot - 1], payload, size);
+    fake_storage.has_slot[slot - 1] = true;
+    return ESP_OK;
+}
+
+esp_err_t game_storage_load_slot(const game_entry_t *entry, unsigned slot, uint32_t crc,
+                                 uint32_t rom_size, uint8_t *payload, size_t size)
+{
+    (void)entry; (void)crc; (void)rom_size;
+    assert(!host_mutexes_held && slot >= 1 && slot <= STATE_MANUAL_SLOT_COUNT);
+    assert(size <= sizeof(fake_storage.slots[0]));
+    ++fake_storage.slot_reads;
+    if (fake_storage.load_slot_error) return fake_storage.load_slot_error;
+    if (!fake_storage.has_slot[slot - 1]) return ESP_ERR_NOT_FOUND;
+    memcpy(payload, fake_storage.slots[slot - 1], size);
+    return ESP_OK;
+}
+
+esp_err_t game_storage_has_slot(const game_entry_t *entry, unsigned slot, uint32_t crc,
+                                uint32_t rom_size, size_t size, bool *exists)
+{
+    (void)entry; (void)crc; (void)rom_size; (void)size;
+    assert(!host_mutexes_held && slot >= 1 && slot <= STATE_MANUAL_SLOT_COUNT);
+    *exists = fake_storage.has_slot[slot - 1];
+    return fake_storage.has_slot_error;
+}
