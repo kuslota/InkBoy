@@ -97,7 +97,7 @@ Game Boy (DMG) games and dual-mode cartridges in DMG mode, up to 2 MiB. Color-on
 
 ## More details
 
-- [Display settings and presets](docs/tuning.md)
+- [Display settings, graphics and presets](docs/tuning.md)
 - [How the display works](docs/how-it-works.md)
 - [Development checks and releases](docs/development.md)
 

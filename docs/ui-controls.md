@@ -32,7 +32,7 @@ Prompts advance without a full-screen cleanup between buttons. Hold PWR to cance
 
 ## Saves and SD files
 
-Home offers Games, Settings and Power off, plus Resume game when a game is loaded. Reopening a game with a valid checkpoint offers Continue saved / Start new. If the controller disconnects, the game pauses and returns Home.
+Home offers Games, Settings and Power off, plus Resume game and [Video settings](tuning.md#settings-for-one-game) when a game is loaded. Reopening a game with a valid checkpoint offers Continue saved / Start new / Video settings. If the controller disconnects, the game pauses and returns Home.
 
 - Cartridge battery saves (`.sav`) contain the game's own save data. They are written about once a minute while playing and whenever you pause.
 - Pausing also replaces one automatic emulator checkpoint per game, preserving the exact execution position. Continue saved restores it. Exiting after losing overwrites the previous checkpoint too; manual slots and a rollback menu are not implemented.
@@ -42,6 +42,7 @@ Home offers Games, Settings and Power off, plus Resume game when a game is loade
 /roms/game.gb                     ROM (up to 64 entries, displayed alphabetically)
 /roms/game.sav                    cartridge battery save
 /roms/game.gb.state               automatic resume checkpoint
+/roms/game.gb.video               video settings chosen for this game
 /inkboy/presets/dithered/*.json    your dithered presets
 /inkboy/presets/grayscale/*.json   your grayscale presets
 ```

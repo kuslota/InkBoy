@@ -14,6 +14,7 @@ CODE = r'''
 #include "host_fakes.h"
 #include "menu.h"
 #include "screen.h"
+#include "fast_display.h"
 #include "controller.h"
 
 void screen_draw_controller_status(uint8_t *p, controller_status_t s) { (void)p;(void)s; }
@@ -61,7 +62,12 @@ static uint8_t buttons(void)
     return 0;
 }
 
-void fast_display_set_gray_game(const uint8_t *game) { (void)game; }
+void fast_display_set_gray_game_view(const uint8_t *game, game_view_t view) {
+    (void)game; (void)view;
+}
+void fast_display_set_gray_game(const uint8_t *game) {
+    fast_display_set_gray_game_view(game, GAME_VIEW_CLASSIC);
+}
 unsigned fast_display_gray_last_scans(void) { return 1; }
 unsigned fast_display_standard_last_scans(void) { return 1; }
 unsigned fast_display_pending(ssd1681_handle_t d) { (void)d; return pending; }

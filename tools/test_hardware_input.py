@@ -7,6 +7,7 @@ CODE = r'''
 #include <string.h>
 #include "input.h"
 #include "screen.h"
+#include "fast_display.h"
 #include "controller.h"
 #include "display_config.h"
 #include "driver/gpio.h"
@@ -115,7 +116,12 @@ esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *d) { 
 esp_err_t ssd1681_power_on(ssd1681_handle_t d) { (void)d;return ESP_OK; }
 esp_err_t ssd1681_destroy(ssd1681_handle_t d) { (void)d;return ESP_OK; }
 esp_err_t ssd1681_analog_power(ssd1681_handle_t d,bool enabled,ssd1681_timing_t *t) { (void)d;(void)enabled;(void)t;return ESP_OK; }
-void fast_display_set_gray_game(const uint8_t *p) { (void)p; }
+void fast_display_set_gray_game_view(const uint8_t *game, game_view_t view) {
+    (void)game; (void)view;
+}
+void fast_display_set_gray_game(const uint8_t *game) {
+    fast_display_set_gray_game_view(game, GAME_VIEW_CLASSIC);
+}
 unsigned fast_display_pending(ssd1681_handle_t d) { (void)d;return 0; }
 unsigned fast_display_gray_last_scans(void) { return 1; }
 unsigned fast_display_standard_last_scans(void) { return 1; }

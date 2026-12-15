@@ -30,12 +30,22 @@ static esp_err_t state_error(state_file_status_t status)
     }
 }
 
-static bool state_path_for(const game_entry_t *entry, char path[GAME_PATH_BYTES])
+static bool path_beside_rom(const game_entry_t *entry, const char *extension, char path[GAME_PATH_BYTES])
 {
     char rom_path[GAME_PATH_BYTES], save_path[GAME_PATH_BYTES];
     if (!game_catalog_paths(ROM_DIR, entry, rom_path, save_path)) return false;
-    int n = snprintf(path, GAME_PATH_BYTES, "%s.state", rom_path);
+    int n = snprintf(path, GAME_PATH_BYTES, "%s%s", rom_path, extension);
     return n >= 0 && n < GAME_PATH_BYTES;
+}
+
+static bool state_path_for(const game_entry_t *entry, char path[GAME_PATH_BYTES])
+{
+    return path_beside_rom(entry, ".state", path);
+}
+
+bool game_storage_video_path(const game_entry_t *entry, char path[GAME_PATH_BYTES])
+{
+    return card && path_beside_rom(entry, ".video", path);
 }
 
 esp_err_t game_storage_mount(void)

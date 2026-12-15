@@ -1,6 +1,7 @@
 #include "fake_game_storage.h"
 #include "host_fakes.h"
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +21,12 @@ esp_err_t game_storage_mount(void)
 const char *game_storage_root(void)
 {
     return fake_storage.root;
+}
+
+bool game_storage_video_path(const game_entry_t *entry, char path[GAME_PATH_BYTES])
+{
+    int n = snprintf(path, GAME_PATH_BYTES, "%s/%s.video", fake_storage.root, entry->name);
+    return !fake_storage.mount_error && n > 0 && n < GAME_PATH_BYTES;
 }
 
 esp_err_t game_storage_close(void)

@@ -18,6 +18,7 @@ CODE = r'''
 #include "gray_settings_ui.h"
 #include "host_fakes.h"
 #include "settings_ui.h"
+#include "game_session.h"
 static unsigned tuning, transitions, cursor, size;
 static int saved_transport = -1;
 static unsigned chip = 1, restarts;
@@ -25,6 +26,8 @@ static bool restart_fails;
 static unsigned label_checks, select_checks;
 bool power_restart(controller_transport_t t) { if (restart_fails) return false; assert(controller_save(t)==ESP_OK); ++restarts; return true; }
 static nvs_handle_t settings;
+const char *game_session_name(void) { return ""; }
+esp_err_t game_session_set_video(const game_video_t *video) { (void)video; return ESP_OK; }
 void gray_settings_ui_open(void) { ++tuning; }
 void gray_settings_ui_transition_test(void) { ++transitions; }
 esp_err_t gray_settings_ui_activate(const display_preset_t *p, bool modified) { return display_preset_set_active(p, modified); }
@@ -42,7 +45,13 @@ static int script(const char *title, const char *subtitle, const char *const *it
     if (!strcmp(title,"CONNECTION") && !chip && !select_checks++) assert(*selected == CONTROLLER_WIRED);
     if (!strcmp(title,"CONNECTION")) assert(count == 3 && !strcmp(items[0],"BLUETOOTH") && !strcmp(items[1],"USB") && !strcmp(items[2],"WIRED"));
     if (!strcmp(title,"DISPLAY MODE")) assert(count==3 && !strcmp(items[2],"STANDARD WAVESHARE"));
-    if (!strcmp(title,"DISPLAY") && display_config_get().mode==DISPLAY_STANDARD) assert(count==2);
+    if (!strcmp(title,"DISPLAY")) {
+        display_mode_t mode = display_config_get().mode;
+        if (mode == DISPLAY_STANDARD) assert(count == 2);
+        if (mode == DISPLAY_DITHERED) assert(count == 3);
+        if (mode == DISPLAY_GRAYSCALE) assert(count == 4 && !strcmp(items[2],"GRAPHICS: PERFORMANCE"));
+    }
+    if (!strcmp(title,"ADVANCED DISPLAY")) assert(count == (display_config_get().mode == DISPLAY_DITHERED ? 2u : 3u));
     if (direction) *direction = e.direction;
     return e.choice;
 }
@@ -54,7 +63,7 @@ static void start(void) {
     if (saved_transport >= 0) host_nvs_seed("gamepad","controller",HOST_NVS_U8,&(uint8_t){(uint8_t)saved_transport},1);
     assert(nvs_open("gamepad",NVS_READWRITE,&settings)==ESP_OK);
     settings_ui_init(settings); controller_load(settings); assert(controller_start()==ESP_OK);
-    display_config_t config = {DISPLAY_DITHERED,8,8,false,BORDER_BLACK_LOGO}; display_config_set(&config);
+    display_config_t config = {.mode=DISPLAY_DITHERED,.dither_black_pulses=8,.dither_white_pulses=8,.graphics=GRAPHICS_PERFORMANCE}; display_config_set(&config);
     assert(display_preset_load_active()==ESP_OK); settings_ui_load_toggles();
     fake_menu_hook = script; fake_menu_notices = fake_input_remaps = 0;
     size = cursor = 0;
@@ -62,9 +71,9 @@ static void start(void) {
 static void finish(void) { settings_ui_open(); assert(cursor == size); }
 static void groups(void) {
     start();
-    push("SETTINGS",0); push("DISPLAY",3); push("DITHERED TUNING",0); events[size-1].direction=-1;
-    push("DITHERED TUNING",-1); push("DISPLAY",0); push("DISPLAY MODE",1);
-    push("DISPLAY",3); push("DISPLAY",4); push("DISPLAY",1); push("GAME BORDER",3); push("DISPLAY",-1);
+    push("SETTINGS",0); push("DISPLAY",2); push("ADVANCED DISPLAY",1); push("DITHERED TUNING",0); events[size-1].direction=-1;
+    push("DITHERED TUNING",-1); push("ADVANCED DISPLAY",-1); push("DISPLAY",0); push("DISPLAY MODE",1);
+    push("DISPLAY",3); push("ADVANCED DISPLAY",1); push("ADVANCED DISPLAY",2); push("ADVANCED DISPLAY",-1); push("DISPLAY",1); push("GAME BORDER",3); push("DISPLAY",-1);
     push("SETTINGS",2); push("SOUND",0); push("SOUND",1); push("SOUND",1); events[size-1].direction=-1;
     push("SOUND",1); events[size-1].direction=-1; push("SOUND",-1);
     push("SETTINGS",3); push("FPS",0); push("FPS",-1); push("SETTINGS",-1); finish();
@@ -74,7 +83,7 @@ static void groups(void) {
     /* 6 -> 7 -> 6 -> 5: right/A raises, left lowers; 3 dB per step from -30 dB. */
     assert(host_nvs_u8("gamepad","volume")==5 && fake_audio_volume_db==-15.0f);
     assert(display_config_get().border==BORDER_FILL && host_nvs_u8("gamepad","border")==BORDER_FILL);
-    display_config_t reset={DISPLAY_DITHERED,2,2,false,BORDER_BLACK_LOGO}; display_config_set(&reset);
+    display_config_t reset={.mode=DISPLAY_DITHERED,.dither_black_pulses=2,.dither_white_pulses=2,.graphics=GRAPHICS_PERFORMANCE}; display_config_set(&reset);
     assert(display_preset_load_active()==ESP_OK); settings_ui_load_display(); settings_ui_load_toggles();
     assert(display_config_get().mode==DISPLAY_GRAYSCALE && display_config_get().dither_black_pulses==7 && display_config_get().show_fps);
     assert(display_config_get().border==BORDER_FILL && fake_audio_volume_db==-15.0f);
@@ -140,7 +149,7 @@ static void wired_fallback(void) {
     chip = 1;
 }
 static void startup_validation(void) {
-    start();display_config_set(&(display_config_t){DISPLAY_GRAYSCALE,2,2,false,BORDER_BLACK_LOGO});
+    start();display_config_set(&(display_config_t){.mode=DISPLAY_GRAYSCALE,.dither_black_pulses=2,.dither_white_pulses=2,.graphics=GRAPHICS_PERFORMANCE});
     settings_ui_load_display();settings_ui_load_toggles();
     assert(display_config_get().mode==DISPLAY_GRAYSCALE && display_config_get().dither_black_pulses==8 && settings_ui_sound_enabled());
     uint8_t invalid=255;
@@ -177,7 +186,8 @@ int main(int argc,char **argv) {
     return 0;
 }
 '''
-run(CODE, modules=['settings_ui.c','preset_ui.c','controller.c','display_config.c',*PRESET_STORE_MODULES],
+settings_build = dict(modules=['settings_ui.c','preset_ui.c','controller.c','display_config.c',*PRESET_STORE_MODULES],
     fakes=['fake_menu.c','fake_input.c','fake_screen.c','fake_game_audio.c','fake_game_storage.c','fake_ble_gamepad.c','fake_usb_gamepad.c'],
-    extra_sources=[SAVE_FILE], vendor_sources=[CJSON], scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','wired','wired-fallback','standard']])
+    extra_sources=[SAVE_FILE], vendor_sources=[CJSON])
+run(CODE, **settings_build, scenarios=[[x] for x in ['groups','transports','failures','usb-failure','startup','commit','transport-failures','wired','wired-fallback','standard']])
 print('PASS: Settings groups, persisted edits, symmetrical transport/remap flow, cancellation and failed switch rollback')
