@@ -13,6 +13,8 @@ esp_err_t game_storage_read(const game_entry_t *entry, uint8_t **rom, size_t *si
 esp_err_t game_storage_load_save(const game_entry_t *entry, const uint8_t *rom, size_t rom_size,
                                  uint8_t *data, size_t capacity, size_t *loaded);
 esp_err_t game_storage_save(const game_entry_t *entry, const uint8_t *data, size_t size);
+/* False until the card is mounted. */
+bool game_storage_video_path(const game_entry_t *entry, char path[GAME_PATH_BYTES]);
 uint32_t game_storage_crc32(const void *data, size_t size);
 esp_err_t game_storage_save_state(const game_entry_t *entry, uint32_t rom_crc32,
                                   uint32_t rom_size, const uint8_t *payload,

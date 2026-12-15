@@ -2,9 +2,13 @@
 #include "display_config.h"
 #include "fast_display.h"
 #include "game_audio.h"
+#include "display_preset.h"
 #include "game_storage.h"
+#include "game_video.h"
 #include "game_view.h"
 #include "gb_emulator.h"
+#include "gray_recovery.h"
+#include "gray_settings_ui.h"
 #include "input.h"
 #include "latest_frame.h"
 #include "orientation.h"
@@ -12,6 +16,7 @@
 #include "player_fps.h"
 #include "screen.h"
 #include "screen_draw.h"
+#include "video_ui.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_memory_utils.h"
@@ -24,6 +29,7 @@
 #include <string.h>
 
 _Static_assert(GAME_VIEW_PACKED_ROW == GB_PACKED_ROW, "game_view scales the emulator's packed rows");
+_Static_assert(GB_PACKED_BYTES == GRAY_RECOVERY_BYTES, "recovery works on the emulator's packed image");
 
 static const char *TAG = "player";
 static latest_frame_t completed_frame;
@@ -55,6 +61,7 @@ static _Atomic int64_t display_deadline;
 /* Covers tick-rounded pacing wakes and planner-worker preemption on core 1. */
 #define RENDER_MARGIN_US 2000
 
+static gray_recovery_t *recovery;
 
 /* The handle is protected through notification and cleared before self-delete,
  * so an asynchronous screen error can safely wake a paused worker. */
@@ -329,8 +336,32 @@ static bool persist(void)
 }
 
 /* Keep the panel context so returning Home does not clean twice. */
+/* A game without recovery is still playable, so running out of memory is not an error. */
+static void start_recovery(const display_config_t *config)
+{
+    const gray_recovery_tuning_t *tuning = display_config_recovery(config);
+    if (!tuning) return;
+    recovery = gray_recovery_create(screen_packed_image(), tuning, config->scene_refresh);
+    if (!recovery) { ESP_LOGW(TAG, "PLAYER_RECOVERY_UNAVAILABLE"); return; }
+    const gray_profile_t profile = gray_recovery_profile(display_preset_active(DISPLAY_GRAYSCALE)->gray);
+    (void)fast_display_set_gray_immediate(profile.immediate);
+    (void)fast_display_set_gray_holds(gray_profile_holds(&profile));
+    ESP_LOGI(TAG, "PLAYER_RECOVERY,graphics,%u,scene_refresh,%u,black,%u,light_halves,%u,dark_halves,%u",
+             config->graphics, config->scene_refresh, tuning->black_pulses, tuning->light_halves,
+             tuning->dark_halves);
+}
+
+static void stop_recovery(void)
+{
+    if (!recovery) return;
+    gray_recovery_destroy(recovery);
+    recovery = NULL;
+    gray_settings_ui_load();
+}
+
 unsigned game_session_play(void)
 {
+    display_config_set_playing(true);
     uint8_t *const panel = screen_panel(), *const packed = screen_packed_image();
     gb_video_t *const video = screen_video();
     const display_config_t config = display_config_get();
@@ -351,6 +382,7 @@ unsigned game_session_play(void)
     memset(video, 0, sizeof(*video));
     game_view_reset();
     snapshot(); convert_image(video, packed, panel);
+    start_recovery(&config);
     if (error == ESP_OK) error = ssd1681_power_on(d);
     if (error == ESP_OK) { error = screen_full_refresh(d); ++activations; }
     player_fps_t fps;
@@ -375,6 +407,7 @@ unsigned game_session_play(void)
         unsigned rows = 0;
         if (now >= next_image) {
             snapshot();
+            if (recovery) (void)gray_recovery_frame(recovery, packed);
             rows = convert_image(video, packed, panel);
             ESP_LOGI(TAG, "PLAYER_%s_SAMPLE,due_us,%" PRId64 ",start_us,%" PRId64 ",ready_us,%" PRId64,
                      fast_display_drive_name(config.mode), next_image, now, esp_timer_get_time());
@@ -409,10 +442,13 @@ unsigned game_session_play(void)
     }
     input_set_gameplay(false);
     pause_core();
+    stop_recovery();
     if (error == ESP_OK && !screen_failed()) {
         if (screen_take_display(d, activations, analog_on)) d = NULL;
         else error = fast_display_finish(d, panel);
     }
+    /* After the handover, so the menus see a mode that differs from theirs and clean the screen once. */
+    display_config_set_playing(false);
     esp_err_t off = ssd1681_destroy(d);
     if (error == ESP_OK) error = off;
     if (error != ESP_OK) screen_fail();
@@ -515,6 +551,9 @@ static bool load_game(const game_entry_t *entry)
     current_game = *entry; game_ready = ok;
     current_rom_size = rom_size; current_rom_crc = game_storage_crc32(rom, rom_size);
     state_dirty = false;
+    game_video_t game_video;
+    (void)game_video_load(entry, &game_video);
+    display_config_set_game_video(&game_video);
     if (!ok) { menu_notice("ROM ERROR", "CARTRIDGE COULD NOT START", "CHOOSE ANOTHER GAME"); return false; }
     ESP_LOGI(TAG, "PLAYER_READY,game,%s,rom_bytes,%zu,save_bytes,%zu", entry->name, rom_size, save_size);
     return true;
@@ -544,7 +583,7 @@ bool game_session_select(void)
             error = game_storage_has_state(&current_game, current_rom_crc,
                 current_rom_size, gb_emulator_state_size(), &exists);
             if (!error && !exists) return true;
-            const char *resume_items[] = {"CONTINUE SAVED", "START NEW", MENU_BACK};
+            const char *resume_items[] = {"CONTINUE SAVED", "START NEW", "VIDEO SETTINGS", MENU_BACK};
             const char *invalid_items[] = {MENU_BACK, "START NEW"};
             unsigned resume_selected = 0;
             if (error) {
@@ -552,8 +591,9 @@ bool game_session_select(void)
                                   invalid_items, 2, &resume_selected, NULL);
                 return action == 1;
             }
-            int action = menu_choose("SAVED GAME", current_game.name, resume_items, 3,
-                              &resume_selected, NULL);
+            int action;
+            while ((action = menu_choose("SAVED GAME", current_game.name, resume_items, 4, &resume_selected, NULL)) == 2)
+                video_ui_open_game();
             if (action == 0) return game_session_load_checkpoint();
             return action == 1;
         }
@@ -569,6 +609,13 @@ void game_session_save_state(void)
 
 bool game_session_ready(void) { return game_ready; }
 const char *game_session_name(void) { return current_game.name; }
+
+esp_err_t game_session_set_video(const game_video_t *video)
+{
+    esp_err_t error = game_video_save(&current_game, video);
+    if (!error) display_config_set_game_video(video);
+    return error;
+}
 
 bool game_session_start(void)
 {

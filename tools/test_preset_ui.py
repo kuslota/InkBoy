@@ -15,12 +15,15 @@ CODE = r'''
 #include "fake_gray_backend.h"
 #include "fake_input.h"
 #include "fake_menu.h"
+#include "game_session.h"
 #include "gray_settings_ui.h"
 #include "host_fakes.h"
 #include "preset_json.h"
 #include "preset_store.h"
 #include "settings_ui.h"
 
+const char *game_session_name(void) { return ""; }
+esp_err_t game_session_set_video(const game_video_t *video) { (void)video; return ESP_OK; }
 typedef struct { const char *title, *items, *subtitle; int choice, direction; void (*before)(void); } event_t;
 static event_t events[128];
 static unsigned event_count, event_index;
@@ -48,31 +51,34 @@ static void push(const char *title, int choice, const char *items, const char *s
 {
     events[event_count++] = (event_t){title, items, subtitle, choice, 0, NULL};
 }
+static bool leave_advanced;
 static void push_dir(const char *title, int choice, int direction, const char *items)
 {
     if (strcmp(title, "SETTINGS")) {
         events[event_count++] = (event_t){title, items, NULL, choice, direction, NULL}; return;
     }
+    if (leave_advanced) { push("ADVANCED DISPLAY", -1, NULL, NULL); leave_advanced = false; }
     if (!event_count) push("SETTINGS", 0, "DISPLAY,CONTROLLER,SOUND,FPS", "");
-    if (choice == 8) { push("DISPLAY", -1, NULL, NULL); push("SETTINGS", -1, NULL, NULL); return; }
-    if ((choice == 3 && display_config_get().mode == DISPLAY_DITHERED) || choice == 4) {
-        push("DISPLAY", 3, NULL, NULL);
-        events[event_count++] = (event_t){"DITHERED TUNING", NULL, NULL, choice == 3 ? 0 : 1, direction, NULL};
-        push("DITHERED TUNING", -1, NULL, NULL); return;
-    }
+    const unsigned advanced = display_config_get().mode == DISPLAY_DITHERED ? 2 : 3;
     const char *expected = NULL;
     if (items) {
         const char *preset = strstr(items, "PRESET: ");
-        if (preset) {
-            const char *end = strchr(preset, ',');
-            size_t length = end ? (size_t)(end - preset) : strlen(preset);
-            char *label = malloc(80);
-            snprintf(label, 80, "MODE: %s,BORDER: %s,%.*s", display_config_mode_name(),
-                     display_config_border_name(display_config_get().border), (int)length, preset);
-            expected = label;
-        }
+        const char *end = strchr(preset, ',');
+        char *label = malloc(80);
+        snprintf(label, 80, "PANEL %.*s", (int)(end ? (size_t)(end - preset) : strlen(preset)), preset);
+        expected = label;
     }
-    events[event_count++] = (event_t){"DISPLAY", expected, NULL, choice == 3 ? 3 : choice == 1 ? 2 : choice, direction, NULL};
+    push("DISPLAY", advanced, NULL, NULL);
+    if (choice == 8) {
+        push("ADVANCED DISPLAY", -1, expected, NULL); push("DISPLAY", -1, NULL, NULL); push("SETTINGS", -1, NULL, NULL);
+        return;
+    }
+    push("ADVANCED DISPLAY", choice == 1 ? 0 : 1, expected, NULL);
+    leave_advanced = true;
+    if (display_config_get().mode == DISPLAY_DITHERED && choice != 1) {
+        events[event_count++] = (event_t){"DITHERED TUNING", NULL, NULL, choice == 3 ? 0 : 1, direction, NULL};
+        push("DITHERED TUNING", -1, NULL, NULL);
+    }
 }
 static void push_before(const char *title, int choice, const char *items, void (*before)(void))
 {
@@ -104,7 +110,7 @@ static void boot(display_mode_t mode)
     nvs_handle_t h;
     assert(nvs_open("gamepad", NVS_READWRITE, &h) == ESP_OK);
     settings_ui_init(h);
-    display_config_t config = {mode, 2, 2, false, BORDER_BLACK_LOGO};
+    display_config_t config = {.mode=mode,.dither_black_pulses=2,.dither_white_pulses=2,.graphics=GRAPHICS_PERFORMANCE};
     display_config_set(&config);
     assert(display_preset_load_active() == ESP_OK);
     settings_ui_load_display();
@@ -128,7 +134,7 @@ static void put_preset(const display_preset_t *preset, const char *file)
 static void reboot_without_card(void)
 {
     const display_mode_t mode = display_config_get().mode;
-    display_config_t config = {mode, 2, 2, false, BORDER_BLACK_LOGO};
+    display_config_t config = {.mode=mode,.dither_black_pulses=2,.dither_white_pulses=2,.graphics=GRAPHICS_PERFORMANCE};
     display_config_set(&config);
     fake_gray_reset();
     fake_storage.mount_error = ESP_FAIL;

@@ -26,12 +26,14 @@ SESSION_FAKES = ['host_panel.c', 'fake_input.c', 'fake_menu.c', 'fake_game_audio
                  'fake_gb_emulator.c', 'fake_game_storage.c']
 GB_VIDEO = ROOT / 'components/esp32-gameboy/src/gb_core/gb_video.c'
 SAVE_FILE = ROOT / 'components/esp32-gameboy/src/storage/save_file.c'
+ROM_FILE = ROOT / 'components/esp32-gameboy/src/storage/rom_file.c'
 # Fetched by the component manager; run `idf.py reconfigure` once on a fresh checkout.
 CJSON = ROOT / 'managed_components/espressif__cjson/cJSON/cJSON.c'
 PRESET_STORE_MODULES = ['display_preset.c', 'gray_profile_store.c', 'preset_json.c', 'preset_store.c']
 # Tests name only the module they exercise; these sources are linked along with it.
-MODULE_DEPENDENCIES = {'screen.c': ['epd_present.c'], 'screen_draw.c': ['orientation.c'], 'gray_motion.c': ['orientation.c'],
-                       'game_session.c': ['orientation.c'], 'menu_idle.c': ['ws154_power.c', 'wired_pad.c'], 'power.c': ['ws154_power.c'],
+MODULE_DEPENDENCIES = {'fast_display.c': ['gray_doses.c'], 'game_session.c': ['orientation.c', 'display_preset.c', 'gray_profile_store.c', 'gray_recovery.c'],
+                       'screen.c': ['epd_present.c'], 'screen_draw.c': ['orientation.c'], 'gray_motion.c': ['orientation.c'],
+                       'settings_ui.c': ['video_ui.c'], 'menu_idle.c': ['ws154_power.c', 'wired_pad.c'], 'power.c': ['ws154_power.c'],
                        'input.c': ['wired_pad.c'], 'controller.c': ['wired_pad.c']}
 
 

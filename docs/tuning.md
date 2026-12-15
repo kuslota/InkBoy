@@ -11,7 +11,7 @@ See [menu controls](ui-controls.md) for navigation and button mapping.
 
 | Group | Contents |
 | --- | --- |
-| Display | Fast modes offer Mode, Border, Preset and Tuning. Grayscale adds Transition test. Standard Waveshare shows only Mode and Border |
+| Display | Mode and Border. Grayscale adds Graphics and Scene refresh. Both fast modes have Advanced, with panel presets and tuning |
 | Controller | Connection (Bluetooth / USB / Wired) and Map buttons for any transport |
 | Sound | Game sound On / Off, Volume 1–10 (Left lowers, Right or A raises) |
 | FPS | Show FPS On / Off during gameplay |
@@ -24,11 +24,63 @@ pixel and row. Fill screen shows the FPS counter in small text in the bottom str
 Volume steps are 3 dB: 6 is the original fixed level and 10 is the codec's unity
 gain. A change takes effect when the game next resumes.
 
-Display → Tuning contains Black/White pulses in dithered mode, and the grayscale
+Display → Advanced → Panel tuning contains Black/White pulses in dithered mode, and the grayscale
 controls below in grayscale mode. Switching modes establishes a clean display
 reference. For USB switching and flashing, see [USB access](flashing.md#usb-controller-mode).
 
-The active settings of both fast modes are stored in the board's flash, so they work without an SD card. A `*` after the preset name in the PRESET row means you changed something after loading or saving that preset.
+The active settings of both fast modes are stored in the board's flash, so they work without an SD card. A `*` after the preset name in the PANEL PRESET row means you changed something after loading or saving that preset.
+
+## Graphics
+
+Grays drift while the picture moves. Graphics decides how a grayscale game cleans them up once part of the picture is still: that part goes briefly black, then returns to its gray. A moving sprite does not hold up the rest of the screen.
+
+| Graphics | Cleanup | Good starting point for |
+| --- | --- | --- |
+| Quality | Deeper black, most even grays, takes longer | Games that mostly stand still, such as room-by-room adventures |
+| Balanced (default) | Lighter and shorter | Most games |
+| Performance | None. No cleanup flashes, but grays stay uneven after movement | Games that scroll all the time |
+
+**Scene refresh** changes what happens after a large movement such as a scroll to a new room. On, every still area is cleaned at once: faster, with one visible flash. Off, the areas are cleaned in eight scattered groups. A short scene change (under about 0.8 s) that leaves the whole screen still is cleaned at once either way. In a game that scrolls and stops often, On can flash at every stop. Performance has no cleanup, so it hides this setting.
+
+### Settings for one game
+
+Pause the game and choose **Video settings** on Home, or choose it when reopening a game with a saved position. It offers Mode, Border, Graphics and Scene refresh for that game only. Changes apply when you resume.
+
+A `*` marks a setting this game has chosen for itself. Everything else follows the global Display settings, including later changes to them. To undo one choice, open it and pick GLOBAL. USE GLOBAL SETTINGS undoes all of them.
+
+The choices are stored next to the ROM, for example `/roms/game.gb.video`, so they move with the card:
+
+```json
+{
+  "format": "inkboy-video-v1",
+  "graphics": "quality",
+  "scene_refresh": true
+}
+```
+
+| Key | Values |
+| --- | --- |
+| `mode` | `dithered`, `grayscale`, `standard` |
+| `border` | `black-logo`, `white`, `white-logo`, `fill` |
+| `graphics` | `quality`, `balanced`, `performance`, `custom` |
+| `scene_refresh` | `true`, `false` |
+
+Every key except `format` is optional. A file with an invalid value is ignored.
+
+### Recovery tuning
+
+**Settings → Display → Advanced → Recovery tuning** shows the values behind Quality or Balanced. Changing one switches Graphics to **Custom**, which then stays in the Graphics list. InkBoy keeps one Custom and asks before replacing it. RESET TO QUALITY or RESET TO BALANCED goes back to the profile it started from.
+
+| Setting | Quality | Balanced | Effect |
+| --- | --- | --- | --- |
+| Black pulses | 4 | 2 | More gives a cleaner start and a more visible flash |
+| Light return | 3.5 | 2.5 | White pulses back to light gray. More is lighter |
+| Dark return | 1.5 | 1 | White pulses back to dark gray. More is lighter |
+| Groups | 8 | 8 | How many steps a gradual cleanup takes. More is subtler and slower |
+| Tile size | 8 | 8 | Smaller tiles let areas closer to a moving sprite recover |
+| Path memory | 1 sec | 1 sec | How long the path behind a moving object waits. UNTIL STILL waits for the object to stop |
+
+Recovery always uses paired scans and turns off HOLD for dark gray to black and light gray to black during play. Your panel preset is not changed.
 
 ## Standard Waveshare
 
@@ -51,7 +103,7 @@ Each scan is a pulse of drive of about 20 ms. A pixel that keeps changing is res
 
 ## Grayscale settings
 
-Select Fast grayscale in **Settings → Display → Mode**, then open **Settings → Display → Tuning**. The firmware accepts every value in the ranges below. Moving one value at a time and testing it is far easier than changing several. The Default is a good place to start.
+Select Fast grayscale in **Settings → Display → Mode**, then open **Settings → Display → Advanced → Panel tuning**. The firmware accepts every value in the ranges below. Moving one value at a time and testing it is far easier than changing several. The Default is a good place to start.
 
 ### Doses
 
@@ -77,7 +129,7 @@ HOLD ON suits the gray targets, where the pulse should end at once. HOLD OFF let
 
 ### History and selective drive
 
-**Settings → Display → Tuning → History / Selective** (grayscale mode). These settings correct for the history a pixel has: a pixel that has been to black and come back is not the same as one that never left.
+**Settings → Display → Advanced → Panel tuning → History / Selective** (grayscale mode). These settings correct for the history a pixel has: a pixel that has been to black and come back is not the same as one that never left.
 
 | Setting | Range | Default | Effect |
 | --- | --- | --- | --- |
@@ -99,7 +151,7 @@ The corrections work like this: a return that goes toward white (from black or f
 
 ## The transition test
 
-**Settings → Display → Transition test** (grayscale mode; also available as Run transition test inside tuning) is the main way to judge a tuning. It shows all 12 transitions at once.
+**Settings → Display → Advanced → Transition test** (grayscale mode; also available as Run transition test inside tuning) is the main way to judge a tuning. It shows all 12 transitions at once.
 
 The screen has four horizontal bands whose backgrounds are black, dark gray, light gray and white, from top to bottom. The labels on the left show each background. Each band holds three 12-pixel rectangles, one for each of the other three shades, labeled on the right edge. All rectangles sweep left to right over 5 seconds, wait 1 second at the right end, then repeat.
 
@@ -126,7 +178,7 @@ Change one setting between runs and look at the same lane. After you find a good
 
 A preset stores the settings of one display mode. FAST DITHERED presets store the two pulse counts. FAST GRAYSCALE presets store everything in the grayscale pages above. Each mode has a built-in Default that cannot be changed, plus any presets you keep as JSON files on the SD card.
 
-Open **Settings → Display → Preset**:
+Open **Settings → Display → Advanced → Panel preset**. Presets calibrate the panel, so they apply to every game:
 
 | Item | What it does |
 | --- | --- |
