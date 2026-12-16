@@ -19,6 +19,8 @@ InkBoy runs Game Boy games on a Waveshare ESP32-S3 e-paper board at about 30 fps
 
 **Only the custom InkBoy controller is currently supported.** Generic Bluetooth and USB HID gamepads are not supported.
 
+The larger GDEM0189T61 1.89-inch panel (200×152) also works on this board with its [own build](docs/gdem-player.md).
+
 ## Experimental display drive
 
 > [!WARNING]
@@ -65,7 +67,7 @@ If your button wiring differs, use **Settings → Controller → Map buttons**.
 
 During gameplay, the controller provides the usual Game Boy buttons. Press **BOOT or PWR** to pause, save and return Home.
 
-**Each pause replaces the game's single resume checkpoint.** Continue saved restores it; manual save slots and rollback are not available. Use **Home → Power off** before removing the SD card. BOOT wakes the board.
+**Each pause replaces the game's automatic save.** Continue saved restores it. The pause menu also has three save slots per game. Use **Home → Power off** before removing the SD card. BOOT wakes the board.
 
 The controller badge on Home and in Controller settings shows connected, WAIT (disconnected), OFF (service unavailable), or **USB: PC** (serial/flashing enabled). Full controls, badge meanings and save files are in the [controls guide](docs/ui-controls.md).
 

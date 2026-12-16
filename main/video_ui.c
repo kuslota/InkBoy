@@ -9,6 +9,9 @@
 #include "screen.h"
 #include "settings_ui.h"
 #include "esp_log.h"
+#ifdef INKBOY_GDEM_PLAYER
+#include "gdem_darkness.h"
+#endif
 #include <stdio.h>
 
 static const char *TAG = "player";
@@ -23,8 +26,13 @@ static const char *switch_label(unsigned value) { return value ? "ON" : "OFF"; }
 typedef const char *(*label_t)(unsigned value);
 typedef struct { const char *name, *title, *key; unsigned flag, count; label_t label; } setting_t;
 
+#ifdef INKBOY_GDEM_PLAYER
+enum { BORDER_CHOICES = BORDER_WHITE + 1 };
+#else
+enum { BORDER_CHOICES = BORDER_COUNT };
+#endif
 static const setting_t MODE = {"MODE", "DISPLAY MODE", "display_mode", VIDEO_MODE, DISPLAY_MODE_COUNT, mode_label};
-static const setting_t BORDER = {"BORDER", "GAME BORDER", "border", VIDEO_BORDER, BORDER_COUNT, border_label};
+static const setting_t BORDER = {"BORDER", "GAME BORDER", "border", VIDEO_BORDER, BORDER_CHOICES, border_label};
 static const setting_t GRAPHICS = {"GRAPHICS", "GRAPHICS", "graphics", VIDEO_GRAPHICS, GRAPHICS_COUNT, graphics_label};
 static const setting_t SCENE_REFRESH = {"SCENE REFRESH", "SCENE REFRESH", "scene_refresh", VIDEO_SCENE_REFRESH, 2, switch_label};
 _Static_assert((int)DISPLAY_MODE_COUNT <= (int)VALUES_MAX && (int)BORDER_COUNT <= (int)VALUES_MAX &&
@@ -111,7 +119,11 @@ static void dither_settings(void)
 typedef struct { const char *name; uint8_t values[5]; const char *labels[5]; unsigned count; } tuning_row_t;
 
 static const tuning_row_t TUNING_ROWS[] = {
+#ifdef INKBOY_GDEM_PLAYER
+    {"BLACK PULSES", {1, 2, 4, 6}, {"1", "2", "4", "6"}, 4},
+#else
     {"BLACK PULSES", {1, 2, 4}, {"1", "2", "4"}, 3},
+#endif
     {"LIGHT RETURN", {4, 5, 6, 7, 8}, {"2", "2.5", "3", "3.5", "4"}, 5},
     {"DARK RETURN", {2, 3, 4}, {"1", "1.5", "2"}, 3},
     {"GROUPS", {2, 4, 8, 16}, {"2", "4", "8", "16"}, 4},
@@ -211,6 +223,18 @@ static void advanced_settings(void)
     }
 }
 
+#ifdef INKBOY_GDEM_PLAYER
+static void darkness_settings(void)
+{
+    const char *items[GDEM_DARKNESS_LEVELS];
+    for (unsigned i = 0; i < GDEM_DARKNESS_LEVELS; ++i) items[i] = gdem_darkness_name(i);
+    unsigned selected = gdem_darkness();
+    const int choice = menu_choose("DARKNESS", "", items, GDEM_DARKNESS_LEVELS, &selected, NULL);
+    if (choice >= 0 && !gdem_darkness_save((unsigned)choice))
+        menu_notice("SETTINGS ERROR", "COULD NOT SAVE SETTING", "PREVIOUS VALUE KEPT");
+}
+#endif
+
 void video_ui_open(void)
 {
     unsigned selected = 0;
@@ -219,16 +243,29 @@ void video_ui_open(void)
         const setting_t *rows[4];
         const unsigned count = relevant_settings(&config, rows);
         char labels[4][LABEL_BYTES];
-        const char *items[5];
+        const char *items[6];
         for (unsigned i = 0; i < count; ++i) {
             snprintf(labels[i], LABEL_BYTES, "%s: %s", rows[i]->name, rows[i]->label(config_value(&config, rows[i]->flag)));
             items[i] = labels[i];
         }
-        items[count] = "ADVANCED";
-        int choice = menu_choose("DISPLAY", "", items, count + (config.mode != DISPLAY_STANDARD), &selected, NULL);
+        unsigned shown = count;
+#ifdef INKBOY_GDEM_PLAYER
+        char darkness[LABEL_BYTES];
+#endif
+        if (config.mode != DISPLAY_STANDARD) {
+#ifdef INKBOY_GDEM_PLAYER
+            snprintf(darkness, sizeof darkness, "DARKNESS: %s", gdem_darkness_name(gdem_darkness()));
+            items[shown++] = darkness;
+#endif
+            items[shown++] = "ADVANCED";
+        }
+        int choice = menu_choose("DISPLAY", "", items, shown, &selected, NULL);
         if (choice < 0) return;
-        if ((unsigned)choice == count) advanced_settings();
-        else change_global(rows[choice]);
+        if ((unsigned)choice < count) change_global(rows[choice]);
+        else if ((unsigned)choice + 1 == shown) advanced_settings();
+#ifdef INKBOY_GDEM_PLAYER
+        else darkness_settings();
+#endif
     }
 }
 

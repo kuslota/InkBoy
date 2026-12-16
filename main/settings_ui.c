@@ -10,6 +10,9 @@
 #include "screen.h"
 #include "video_ui.h"
 #include "esp_log.h"
+#ifdef INKBOY_GDEM_PLAYER
+#include "gdem_darkness.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -87,6 +90,9 @@ void settings_ui_load_toggles(void)
         config.border = (game_border_t)stored_border;
     display_config_set(&config);
     ESP_LOGI(TAG, "PLAYER_BORDER,border,%u", config.border);
+#ifdef INKBOY_GDEM_PLAYER
+    gdem_darkness_load(settings);
+#endif
     uint8_t stored_sound = 1;
     if (nvs_get_u8(settings, "sound", &stored_sound) == ESP_OK && stored_sound <= 1)
         sound_enabled = stored_sound;
@@ -178,9 +184,13 @@ static void fps_settings(void)
 void settings_ui_open(void)
 {
     unsigned selected = 0;
+#ifdef INKBOY_GDEM_PLAYER
+    const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND"};
+#else
     const char *items[] = {"DISPLAY", "CONTROLLER", "SOUND", "FPS"};
+#endif
     while (!screen_failed()) {
-        int choice = menu_choose("SETTINGS", "", items, 4, &selected, NULL);
+        int choice = menu_choose("SETTINGS", "", items, sizeof items / sizeof items[0], &selected, NULL);
         if (choice < 0) return;
         if (choice == 0) video_ui_open();
         else if (choice == 1) controller_settings();

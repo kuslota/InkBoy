@@ -50,24 +50,13 @@ bool display_preset_same_settings(const display_preset_t *a, const display_prese
     return !memcmp(&a->gray, &b->gray, sizeof(a->gray));
 }
 
-static gray_profile_t calibrated_gray_profile(void)
-{
-    static const uint8_t doses[4][4] = {{0, 2, 4, 7}, {4, 0, 2, 6}, {4, 3, 0, 5}, {7, 6, 3, 0}};
-    enum { HOLD_WHITE_TO_DARK = 1u << (3 * 4 + 1) };
-    gray_profile_t profile = *gray_default_profile();
-    _Static_assert(sizeof(profile.tuning.dose) == sizeof(doses), "One dose per shade pair");
-    memcpy(profile.tuning.dose, doses, sizeof(doses));
-    profile.holds_hi |= HOLD_WHITE_TO_DARK >> 8;
-    return profile;
-}
-
 static void build_defaults(void)
 {
     defaults[DISPLAY_DITHERED] = (display_preset_t){.mode = DISPLAY_DITHERED, .name = PRESET_DEFAULT_NAME,
                                                     .black_pulses = DITHER_PULSES_DEFAULT,
                                                     .white_pulses = DITHER_PULSES_DEFAULT};
     defaults[DISPLAY_GRAYSCALE] = (display_preset_t){.mode = DISPLAY_GRAYSCALE, .name = PRESET_DEFAULT_NAME,
-                                                     .gray = calibrated_gray_profile()};
+                                                     .gray = *gray_default_profile()};
 }
 
 static void ensure_ready(void)
