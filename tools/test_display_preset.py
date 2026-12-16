@@ -9,6 +9,7 @@ CODE = r'''
 #include "display_preset.h"
 #include "gray_default_profile.h"
 #include "host_fakes.h"
+#include "display_preset.c"
 
 static display_preset_t dithered(const char *name, unsigned black, unsigned white)
 {
@@ -39,18 +40,32 @@ static void expect_default(display_mode_t mode)
     assert(!display_preset_active_is_user(mode));
 }
 
-static void defaults(void)
+static void test_defaults(void)
 {
     const display_preset_t *d = display_preset_default(DISPLAY_DITHERED);
     assert(d->mode == DISPLAY_DITHERED && d->black_pulses == 8 && d->white_pulses == 8 && !strcmp(d->name, "Default"));
     assert(display_preset_valid(d));
     const display_preset_t *g = display_preset_default(DISPLAY_GRAYSCALE);
     static const uint8_t expected_doses[4][4] = {{0, 2, 4, 7}, {4, 0, 2, 6}, {4, 3, 0, 5}, {7, 6, 3, 0}};
-    assert(g->mode == DISPLAY_GRAYSCALE && !strcmp(g->name, "Default") && display_preset_valid(g));
+#ifdef INKBOY_GDEM_PLAYER
+    static const uint8_t gdem_doses[4][4] = {{0,3,4,10},{5,0,3,6},{6,3,0,5},{9,4,2,0}};
+    (void)expected_doses;
+    const unsigned expected_holds = 0x8463;
+    assert(!memcmp(g->gray.tuning.dose, gdem_doses, sizeof(gdem_doses)));
+    assert(g->gray.adaptive.return_delta[GRAY_ROUTE_DKD] == -1);
+    assert(g->gray.adaptive.return_delta[GRAY_ROUTE_LWL] == 0);
+    assert(g->gray.adaptive.return_delta[GRAY_ROUTE_DWD] == 0);
+    assert(g->gray.adaptive.return_delta[GRAY_ROUTE_LKL] == -2);
+    assert(g->gray.adaptive.return_delta[GRAY_ROUTE_LDL] == -1 && g->gray.adaptive.reverse_percent[GRAY_ROUTE_LKL] == 150);
+    assert(g->gray.adaptive.reverse_percent[GRAY_ROUTE_DWD] == 150 && g->gray.adaptive.reverse_percent[GRAY_ROUTE_LWL] == 200);
+#else
+    const unsigned expected_holds = 0xe667;
     assert(!memcmp(g->gray.tuning.dose, expected_doses, sizeof(expected_doses)));
-    assert(g->gray.tuning.retarget_gain == 2 && !g->gray.tuning.scan_policy && !g->gray.strength && g->gray.immediate);
-    assert(gray_profile_holds(&g->gray) == 0xe667 && g->gray.adaptive.history_mode == 3 && !g->gray.adaptive.weak_wl);
     assert(g->gray.adaptive.return_delta[0] == -1 && g->gray.adaptive.reverse_percent[0] == 150);
+#endif
+    assert(g->mode == DISPLAY_GRAYSCALE && !strcmp(g->name, "Default") && display_preset_valid(g));
+    assert(g->gray.tuning.retarget_gain == 2 && !g->gray.tuning.scan_policy && !g->gray.strength && g->gray.immediate);
+    assert(gray_profile_holds(&g->gray) == expected_holds && g->gray.adaptive.history_mode == 3 && !g->gray.adaptive.weak_wl);
     assert(!g->black_pulses && !g->white_pulses && d->gray.version == 0);
 }
 
@@ -195,9 +210,19 @@ static void damaged_labels(void)
     assert(display_preset_load_active() == ESP_OK && !display_preset_active_modified(DISPLAY_DITHERED));
 }
 
+static gray_profile_t first_default(void)
+{
+    gray_profile_t old = *gray_default_profile();
+    static const uint8_t doses[4][4] = {{0,2,4,7},{4,0,1,6},{4,1,0,5},{7,3,2,0}};
+    memcpy(old.tuning.dose, doses, sizeof doses);
+    old.holds_lo = 0x67;
+    old.holds_hi = 0xc6;
+    return old;
+}
+
 static void firmware_update_replaces_only_unedited_default(void)
 {
-    const gray_profile_t old = *gray_default_profile();
+    const gray_profile_t old = first_default();
     assert(memcmp(&old, &display_preset_default(DISPLAY_GRAYSCALE)->gray, sizeof(old)));
     host_fakes_reset();
     seed_blob("g_values", &old, sizeof(old));
@@ -215,6 +240,32 @@ static void firmware_update_replaces_only_unedited_default(void)
         assert(!memcmp(&display_preset_active(DISPLAY_GRAYSCALE)->gray, &old, sizeof(old)));
         assert(!strcmp(display_preset_active(DISPLAY_GRAYSCALE)->name, kept[i].name));
         assert(display_preset_active_modified(DISPLAY_GRAYSCALE) == kept[i].modified);
+    }
+}
+
+static void previous_calibrated_default(void)
+{
+    gray_profile_t old = *gray_default_profile();
+    static const uint8_t doses[4][4] = {{0,2,4,7},{4,0,2,6},{4,3,0,5},{7,6,3,0}};
+    memcpy(old.tuning.dose, doses, sizeof doses);
+    old.holds_hi |= 1u << (13 - 8);
+    const struct { const char *name; uint8_t modified; } cases[] = {
+        {"Default", 0}, {"Default", 1}, {"User 1", 0}, {"User 1", 1}
+    };
+    for (unsigned i = 0; i < 4; ++i) {
+        host_fakes_reset();
+        seed_blob("g_values", &old, sizeof old);
+        seed_name("g_name", cases[i].name);
+        seed_flag("g_modified", cases[i].modified);
+        assert(display_preset_load_active() == ESP_OK);
+        if (!i) expect_default(DISPLAY_GRAYSCALE);
+        else {
+            const display_preset_t *active = display_preset_active(DISPLAY_GRAYSCALE);
+            assert(!memcmp(&active->gray, &old, sizeof old));
+            assert(!strcmp(active->name, cases[i].name));
+            assert(display_preset_active_modified(DISPLAY_GRAYSCALE) == cases[i].modified);
+        }
+        assert(host_nvs_commits == 0);
     }
 }
 
@@ -257,13 +308,14 @@ static void name_rules(void)
 int main(int argc, char **argv)
 {
     assert(argc == 2);
-    if (!strcmp(argv[1], "defaults")) defaults();
+    if (!strcmp(argv[1], "defaults")) test_defaults();
     else if (!strcmp(argv[1], "fresh")) fresh_device();
     else if (!strcmp(argv[1], "persist")) persists_active_state();
     else if (!strcmp(argv[1], "immutable")) default_is_never_changed();
     else if (!strcmp(argv[1], "damaged")) damaged_storage();
     else if (!strcmp(argv[1], "labels")) damaged_labels();
     else if (!strcmp(argv[1], "update")) firmware_update_replaces_only_unedited_default();
+    else if (!strcmp(argv[1], "previous")) previous_calibrated_default();
     else if (!strcmp(argv[1], "failures")) rejects_invalid_and_failed_writes();
     else if (!strcmp(argv[1], "names")) name_rules();
     else assert(0);
@@ -271,6 +323,7 @@ int main(int argc, char **argv)
 }
 '''
 
-run(CODE, modules=['display_preset.c', 'gray_profile_store.c'],
-    scenarios=[[name] for name in ('defaults', 'fresh', 'persist', 'immutable', 'damaged', 'labels', 'update', 'failures', 'names')])
+for panel in ('', '#define INKBOY_GDEM_PLAYER 1\n#define WS154_PANEL_GDEM0189T61 1\n'):
+    run(panel + CODE, modules=['gray_profile_store.c'],
+        scenarios=[[name] for name in ('defaults', 'fresh', 'persist', 'immutable', 'damaged', 'labels', 'update', 'previous', 'failures', 'names')])
 print('PASS: compiled Defaults, fresh device, NVS persistence of values/name/modified, Default immutability, damaged storage, firmware update, invalid and failed writes')

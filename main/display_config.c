@@ -12,9 +12,19 @@ static display_config_t current = {
 static game_video_t game_video;
 static bool playing;
 
+static display_config_t fit_panel(display_config_t config)
+{
+#ifdef INKBOY_GDEM_PLAYER
+    /* The logo, FPS strip and fill view need canvas rows this panel does not have. */
+    if (config.border != BORDER_BLACK_LOGO) config.border = BORDER_WHITE;
+    config.show_fps = false;
+#endif
+    return config;
+}
+
 display_config_t display_config_get(void)
 {
-    return playing ? display_config_for_game() : current;
+    return playing ? display_config_for_game() : fit_panel(current);
 }
 
 void display_config_set(const display_config_t *config)
@@ -33,7 +43,7 @@ display_config_t display_config_for_game(void)
     if (game_video.overrides & VIDEO_BORDER) config.border = game_video.border;
     if (game_video.overrides & VIDEO_GRAPHICS) config.graphics = game_video.graphics;
     if (game_video.overrides & VIDEO_SCENE_REFRESH) config.scene_refresh = game_video.scene_refresh;
-    return config;
+    return fit_panel(config);
 }
 
 const gray_recovery_tuning_t *display_config_profile(graphics_t graphics)
@@ -61,7 +71,13 @@ const char *display_config_mode_name(void)
 
 const char *display_config_border_name(game_border_t border)
 {
-    static const char *const names[BORDER_COUNT] = {"BLACK LOGO", "WHITE", "WHITE LOGO", "FILL SCREEN"};
+    static const char *const names[BORDER_COUNT] = {
+#ifdef INKBOY_GDEM_PLAYER
+        "BLACK",
+#else
+        "BLACK LOGO",
+#endif
+        "WHITE", "WHITE LOGO", "FILL SCREEN"};
     return border < BORDER_COUNT ? names[border] : names[BORDER_WHITE];
 }
 

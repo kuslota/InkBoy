@@ -86,14 +86,47 @@ static void centered_text(uint8_t *frame, unsigned y, const char *text, unsigned
     text_at(frame,(SSD1681_WIDTH-width)/2,y,text,scale);
 }
 
+#ifdef INKBOY_GDEM_PLAYER
+static void player_text_scaled(uint8_t *frame, unsigned y, const char *text, unsigned limit, unsigned scale);
+
+/* Wrap long messages at word boundaries within the native 152-row band. */
+static unsigned message_lines(uint8_t *frame, unsigned y, const char *text)
+{
+    while (*text && y <= 150) {
+        size_t length = strlen(text);
+        if (length > 32) {
+            length = 32;
+            size_t split = length;
+            while (split && text[split] != ' ') --split;
+            if (split) length = split;
+        }
+        char line[33];
+        memcpy(line, text, length);
+        line[length] = 0;
+        player_text_scaled(frame, y, line, 32, 1);
+        y += 16;
+        text += length;
+        while (*text == ' ') ++text;
+    }
+    return y;
+}
+#endif
+
 void screen_draw_message(uint8_t *frame, const char *title,
                                   const char *line1, const char *line2, const char *footer)
 {
     memset(frame, 0xff, SSD1681_FRAME_BYTES);
+#ifdef INKBOY_GDEM_PLAYER
+    player_text_scaled(frame, 35, title, 32, strlen(title) <= 16 ? 2 : 1);
+    unsigned y = message_lines(frame, 63, line1);
+    y = message_lines(frame, y, line2);
+    (void)message_lines(frame, y, footer);
+#else
     centered_text(frame, 55, title, 2);
     centered_text(frame, 94, line1, 1);
     centered_text(frame, 115, line2, 1);
     centered_text(frame, 180, footer, 1);
+#endif
 }
 
 /* User filenames can contain lowercase or characters outside this tiny font. */
@@ -124,6 +157,17 @@ void screen_draw_menu(uint8_t *frame, const char *title, const char *subtitle,
     for (unsigned i=0;i<count;++i) if (strlen(items[i])>16) scale=1;
     unsigned first = (selected / 6) * 6;
     unsigned visible = count - first < 6 ? count - first : 6;
+#ifdef INKBOY_GDEM_PLAYER
+    /* Six 22-pixel rows leave room for the controller badge above them. */
+    unsigned top = 40 + (136 - visible * 22) / 2;
+    for (unsigned row = 0; row < visible; ++row) {
+        unsigned y = top + row * 22 + (scale == 2 ? 4 : 7);
+        player_text_scaled(frame, y, items[first + row], scale == 2 ? 16 : 32, scale);
+        if (first + row == selected)
+            for (unsigned yy = top + row * 22 + 1; yy < top + row * 22 + 21; ++yy)
+                for (unsigned x = 5; x < 195; ++x) invert_pixel(frame, x, yy);
+    }
+#else
     unsigned top = (SSD1681_HEIGHT - visible * 28) / 2;
     for (unsigned row = 0; row < visible; ++row) {
         unsigned y = top + row * 28 + (scale==2 ? 7 : 10);
@@ -132,6 +176,7 @@ void screen_draw_menu(uint8_t *frame, const char *title, const char *subtitle,
             for (unsigned yy = top + row * 28 + 4; yy < top + row * 28 + 24; ++yy)
                 for (unsigned x = 5; x < 195; ++x) invert_pixel(frame, x, yy);
     }
+#endif
 
 }
 
@@ -229,6 +274,11 @@ static bool controller_shape(int x, int y)
 /* A compact status badge above the centered Home/Controller list. */
 void screen_draw_controller_status(uint8_t *frame, controller_status_t status)
 {
+#ifdef INKBOY_GDEM_PLAYER
+    const unsigned offset = 16;
+#else
+    const unsigned offset = 0;
+#endif
     static const char *labels[] = {"BLE OFF", "BLE WAIT", "BLE", "USB OFF", "USB WAIT", "USB", "USB: PC", "WIRED"};
     if ((unsigned)status > CONTROLLER_WIRED_CONNECTED) return;
     bool connected = status == CONTROLLER_BLE_CONNECTED || status == CONTROLLER_USB_CONNECTED || status == CONTROLLER_WIRED_CONNECTED;
@@ -236,8 +286,8 @@ void screen_draw_controller_status(uint8_t *frame, controller_status_t status)
     unsigned left = (SSD1681_WIDTH - width) / 2;
     if (status == CONTROLLER_USB_PC) {
         for (unsigned y=0;y<10;++y) for(unsigned x=0;x<16;++x)
-            if (!x || x==15 || !y || y==9) black_pixel(frame,left+x,10+y);
-        for(unsigned x=0;x<18;++x) black_pixel(frame,left+x,21);
+            if (!x || x==15 || !y || y==9) black_pixel(frame,left+x,offset+10+y);
+        for(unsigned x=0;x<18;++x) black_pixel(frame,left+x,offset+21);
     } else {
         /* Gamepad silhouette, solid when connected and crossed when waiting/off. */
         for(unsigned y=0;y<12;++y) for(unsigned x=0;x<18;++x) {
@@ -246,9 +296,9 @@ void screen_draw_controller_status(uint8_t *frame, controller_status_t status)
                                     !controller_shape((int)x,(int)y-1) || !controller_shape((int)x,(int)y+1));
             bool controls = (x==5 && y>=4 && y<=7) || (y==5 && x>=3 && x<=7) ||
                             (x==12 && y==5) || (x==14 && y==7);
-            if (body && (connected ? !controls : outline || controls)) black_pixel(frame,left+x,10+y);
+            if (body && (connected ? !controls : outline || controls)) black_pixel(frame,left+x,offset+10+y);
         }
-        if (!connected) for(unsigned i=0;i<16;++i) black_pixel(frame,left+1+i,9+i*12/16);
+        if (!connected) for(unsigned i=0;i<16;++i) black_pixel(frame,left+1+i,offset+9+i*12/16);
     }
-    text_at(frame,left+23,13,labels[status],1);
+    text_at(frame,left+23,offset+13,labels[status],1);
 }

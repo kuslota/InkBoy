@@ -33,8 +33,24 @@ static gray_profile_t gray_profile_current(void)
         .immediate=gray_immediate,.holds_lo=gray_holds & 255,.holds_hi=gray_holds >> 8,.adaptive=gray_adaptive};
 }
 
+#ifdef INKBOY_GDEM_PLAYER
+static bool voltage_locked(void)
+{
+    menu_notice("FIXED SETTING", "THIS PANEL KEEPS ITS", "FACTORY VOLTAGES");
+    return true;
+}
+#else
+static bool voltage_locked(void) { return false; }
+#endif
+
 static bool gray_profile_apply(const gray_profile_t *p)
 {
+#ifdef INKBOY_GDEM_PLAYER
+    /* Presets from a 1.54-inch InkBoy may lower drive voltages, which this panel's driver refuses. */
+    gray_profile_t stock=*p;
+    stock.strength=0; stock.adaptive.weak_wl=0;
+    p=&stock;
+#endif
     esp_err_t error=fast_display_set_gray_adaptive(&p->adaptive);
     if(error) {
         ESP_LOGW(TAG,"grayscale policy allocation failed: %s; keeping current profile",esp_err_to_name(error));
@@ -92,7 +108,7 @@ static esp_err_t gray_edit_commit(const gray_profile_t *p)
 
 static bool gray_strength_save(unsigned value)
 {
-    if (value>3) return false;
+    if (value>3 || voltage_locked()) return false;
     gray_profile_t p=gray_profile_current();
     p.strength=value;
     if (gray_edit_commit(&p)) {
@@ -320,6 +336,7 @@ static void gray_adaptive_settings(void)
         if(choice==8) { gray_settings_ui_transition_test();continue; }
         gray_adaptive_t next=gray_adaptive;
         if(choice==0) next.history_mode=(next.history_mode+(direction>0 ? 1 : 3))%4;
+        else if(choice==1 && voltage_locked()) continue;
         else if(choice==1) next.weak_wl=(next.weak_wl+(direction>0 ? 1 : 2))%3;
         else next=(gray_adaptive_t)GRAY_ADAPTIVE_DEFAULT;
         if(memcmp(&next,&gray_adaptive,sizeof(next))) (void)gray_adaptive_save(&next);
